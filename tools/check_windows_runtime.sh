@@ -144,7 +144,8 @@ fi
 echo
 if [ "$fail" -eq 0 ]; then
   printf '  The build is correct as far as this machine can tell.\n'
-  printf '  Still run it once on real Windows before relying on it.\n\n'
+  printf '  CHECK.bat on the Windows machine is still the last word: it runs\n'
+  printf '  numpy and torch, which nothing here can.\n\n'
 else
   printf '  The build has problems. Fix them before the drive is used.\n\n'
 fi

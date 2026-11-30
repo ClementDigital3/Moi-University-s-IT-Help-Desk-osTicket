@@ -18,8 +18,12 @@
 #
 # Built from Linux. pip can fetch and unpack wheels for another platform, so
 # the drive can be prepared here -- but nothing here can RUN them, so this is
-# assembled and checked for completeness, not executed. It has to be tried on
-# a real Windows machine once before it is relied on.
+# assembled and checked for completeness, not executed.
+#
+# The approach is proven: a drive built this way was run on a Windows machine
+# and CHECK.bat passed all 21 checks, numpy and torch included. That does not
+# excuse checking a NEW build -- a changed package set or a different machine
+# can still fail -- so CHECK.bat remains the last step before presenting.
 
 set -euo pipefail
 
@@ -160,8 +164,9 @@ echo
 if [ "$fail" -eq 0 ]; then
   printf '  Done — %s in windows-runtime/\n\n' "$(du -sh "$OUT" | cut -f1)"
   printf '  Now put it on the drive:\n    bash tools/make_usb.sh /media/you/DRIVE\n\n'
-  printf '  Assembled on Linux and checked, but NOT run -- try it on a Windows\n'
-  printf '  machine once before relying on it.\n\n'
+  printf '  Assembled on Linux and checked, but not executed -- nothing here\n'
+  printf '  can run a Windows binary. Double-click CHECK.bat on the machine\n'
+  printf '  you will present from; it runs all of it and says WORKS or not.\n\n'
 else
   printf '  Incomplete. Fix the above and re-run.\n\n'
   exit 1

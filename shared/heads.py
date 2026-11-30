@@ -22,6 +22,69 @@ from .paths import CACHE, SEED, CV
 from .context import assemble
 
 
+class PortableXGB(BaseEstimator, ClassifierMixin):
+    """
+    An XGBoost classifier that survives being moved to another machine.
+
+    XGBoost's own pickling calls XGBoosterSerializeToBuffer, and that buffer
+    is an internal memory snapshot, not a storage format. XGBoost says so: it
+    is for one process and one build, and loading it elsewhere raises
+    "input stream corrupted". Which is exactly what a Linux-built bundle did
+    on Windows -- the four scikit-learn branches loaded and this one did not,
+    so the whole server died at startup on a demonstration drive.
+
+    This stores the booster the documented portable way, as UBJSON bytes from
+    save_raw, and rebuilds the estimator around it on load. Same trees, same
+    parameters, same predictions -- a different container.
+
+    It wraps an already-fitted model rather than fitting its own, so a bundle
+    can be converted without retraining and the numbers in Chapter Four stay
+    the ones that were reported.
+    """
+
+    def __init__(self, model=None):
+        self.model = model
+
+    def __getstate__(self):
+        m = self.model
+        if m is None:
+            return {"raw": None}
+        # classes_ is a read-only property derived from n_classes_, so only
+        # n_classes_ is carried; classes_ then reconstructs itself.
+        return {
+            "raw": bytes(m.get_booster().save_raw(raw_format="ubj")),
+            "params": m.get_params(),
+            "n_classes_": int(getattr(m, "n_classes_", 0)) or None,
+        }
+
+    def __setstate__(self, state):
+        if state.get("raw") is None:
+            self.model = None
+            return
+        import xgboost as xgb
+        m = xgb.XGBClassifier(**state["params"])
+        booster = xgb.Booster()
+        booster.load_model(bytearray(state["raw"]))
+        m._Booster = booster
+        if state.get("n_classes_"):
+            m.n_classes_ = state["n_classes_"]
+        self.model = m
+
+    # Delegation, so the ensemble cannot tell the difference.
+    def predict(self, X):
+        return self.model.predict(X)
+
+    def predict_proba(self, X):
+        return self.model.predict_proba(X)
+
+    def decision_function(self, X):
+        return self.model.predict_proba(X)
+
+    @property
+    def classes_(self):
+        return self.model.classes_
+
+
 class XGBWrapped(BaseEstimator, ClassifierMixin):
     """
     XGBoost with an internal label encoder.

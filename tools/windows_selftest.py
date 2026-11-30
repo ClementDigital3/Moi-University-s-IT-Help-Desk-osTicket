@@ -124,6 +124,22 @@ def main():
         return "all four trained models are present"
     step("trained models on the drive", bundles)
 
+    # Checking the files exist is not checking they load, and the difference
+    # is not academic: an earlier version of this test passed on a machine
+    # where Arm A's bundle could not be unpickled at all, because XGBoost's
+    # pickle format does not survive the move from the machine that built it.
+    # The three Arm B bundles have no XGBoost in them, so they loaded, and the
+    # one that mattered was never opened. RUN.bat then died at startup.
+    def load_bundles():
+        import joblib
+        from shared.paths import RESULTS
+        loaded = []
+        for n in ("end_to_end", "classification", "routing", "recommendation"):
+            joblib.load(os.path.join(RESULTS, "deploy", n + ".joblib"))
+            loaded.append(n)
+        return f"{len(loaded)} bundles unpickled, Arm A included"
+    step("every bundle actually loads", load_bundles)
+
     def database():
         from shared import db
         s = db.stats()

@@ -502,13 +502,29 @@ def main():
         else:
             ap.error("--auth takes user:password, or nothing at all")
 
+    # Arm A's bundle is loaded here to report what is being served and to get
+    # the slow read out of the way before anyone clicks. A failure used to end
+    # the process, which took every other page down with it -- Arm B, the
+    # queue, the dashboard, all of them fine and none of them reachable.
+    # On a demonstration machine that is the worst possible trade, so it is
+    # reported and the server starts anyway.
     print("loading the deployed bundle ...")
-    b = load()
-    print(f"  trained on {b['meta']['n_train']} tickets, exported {b['meta']['exported']}")
-    for task, spec in b["tasks"].items():
-        print(f"  {task}: {len(spec['branches'])} branches, {spec['rule']} vote, "
-              f"{len(spec['classes'])} classes")
-    print(f"  retrieval index: {b['retrieval']['matrix'].shape[0]} resolved tickets")
+    try:
+        b = load()
+        print(f"  trained on {b['meta']['n_train']} tickets,"
+              f" exported {b['meta']['exported']}")
+        for task, spec in b["tasks"].items():
+            print(f"  {task}: {len(spec['branches'])} branches, {spec['rule']} vote, "
+                  f"{len(spec['classes'])} classes")
+        print(f"  retrieval index: {b['retrieval']['matrix'].shape[0]} resolved tickets")
+    except Exception as e:
+        print(f"\n  Arm A's bundle did not load: {type(e).__name__}: {e}")
+        if "input stream corrupted" in str(e) or "XGBoost" in type(e).__name__:
+            print("\n  That message comes from XGBoost and usually means the bundle")
+            print("  was exported on a different machine. Convert it with:")
+            print("      python -m tools.make_portable")
+        print("\n  Everything else still works: Arm B, the cascade, the queue")
+        print("  and the findings. Only the end-to-end page cannot score.\n")
 
     url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}/"
     lan_url = f"http://{_lan_address()}:{args.port}/" if args.host == "0.0.0.0" else None

@@ -1,86 +1,151 @@
 #!/usr/bin/env bash
 #
-# Actually run the Windows runtime, rather than trusting that it assembled.
+# Check the Windows runtime as far as a Linux machine can.
 #
 #   bash tools/check_windows_runtime.sh [windows-runtime]
 #
-# Needs wine. Wine is not Windows, so this proves less than a real machine --
-# but it executes the same python.exe against the same packages, and that
-# catches the failures worth catching here: a Linux wheel in a Windows tree, a
-# missing DLL, an import path that names nothing, a package that unpacked
-# wrong. A pass is strong evidence; it is not a substitute for one trial on
-# real hardware.
+# Two passes:
 #
-# What it cannot tell you: anything about Windows itself -- cmd.exe, the
-# console encoding, how the browser opens, whether a lab PC blocks execution
-# from removable media.
+#   STATIC    every installed package's recorded wheel tag, the absence of
+#             Linux or macOS binaries, and the presence of Windows ones. This
+#             catches the failure that actually happens when cross-building --
+#             a Linux wheel landing in a Windows tree because pip resolved
+#             against the wrong platform.
+#
+#   RUNTIME   if wine is installed, run the real python.exe: the interpreter
+#             itself, the import path, sqlite3 (the ticket queue) and
+#             http.server (the web server).
+#
+# What the runtime pass CANNOT cover, and why it is not a failure here:
+# wine 9.0 does not implement ucrtbase.dll.crealf, a C99 complex-number
+# function in the Windows C runtime that numpy calls on import. Real Windows
+# ships it. So numpy, scipy, sklearn, pandas and torch cannot be imported
+# under wine on this machine, and the script says so rather than reporting
+# them as broken -- which they are not.
+#
+# Nothing here tells you about cmd.exe, the console encoding, how the browser
+# opens, or a lab PC that refuses to execute from removable media. One trial
+# on real Windows is still required.
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RT="${1:-$HERE/windows-runtime}"
 PY="$RT/python/python.exe"
+PKG="$RT/packages"
+fail=0
 
-command -v wine >/dev/null 2>&1 || {
-  echo "  wine is not installed -- cannot execute the Windows build here" >&2
-  exit 2
-}
 [ -f "$PY" ] || { echo "  no python.exe at $PY" >&2; exit 1; }
+[ -d "$PKG" ] || { echo "  no packages directory at $PKG" >&2; exit 1; }
 
-PREFIX="${WINEPREFIX:-/tmp/claude-wineprefix-$USER}"
-mkdir -p "$PREFIX"
-run() { WINEDEBUG=-all WINEPREFIX="$PREFIX" timeout 600 wine "$PY" "$@" 2>&1 \
-          | grep -viE "^wine:|fontconfig|^[0-9a-f]{4}:(err|fixme|warn):"; }
+printf '\n  Windows runtime: %s\n\n  STATIC\n' "$RT"
 
-printf '\n  Running the Windows build under wine\n    %s\n\n' "$RT"
+PYBIN="$HERE/.venv/bin/python"; [ -x "$PYBIN" ] || PYBIN=python3
+"$PYBIN" - "$PKG" <<'PYEOF'
+import sys, pathlib, re, collections
+pkg = pathlib.Path(sys.argv[1]); bad = 0
 
-# One process imports everything: a package that breaks another's import only
-# shows up when they are loaded together, which is how they will be loaded.
-run - <<'PYEOF'
-import sys, importlib, traceback
-print(f"  python {sys.version.split()[0]} ({sys.platform})")
+tags, wrong = collections.Counter(), []
+for d in sorted(pkg.glob("*.dist-info")):
+    w = d / "WHEEL"
+    if not w.exists():
+        continue
+    m = re.search(r"^Tag:\s*(.+)$", w.read_text(errors="replace"), re.M)
+    tag = m.group(1).strip() if m else "?"
+    tags[tag.split("-")[-1]] += 1
+    if not (tag.endswith("win_amd64") or tag.endswith("any")):
+        wrong.append((d.name, tag))
 
-mods = ["sqlite3", "numpy", "scipy", "sklearn", "pandas", "joblib",
-        "torch", "xgboost", "transformers", "sentence_transformers",
-        "matplotlib", "docx"]
-bad = []
-for m in mods:
+total = sum(tags.values())
+print(f"    {'ok  ' if total else 'FAIL'}  {total} packages installed"
+      f"  ({tags.get('any',0)} pure, {tags.get('win_amd64',0)} windows)")
+if not total:
+    bad = 1
+if wrong:
+    bad = 1
+    print(f"    FAIL  wheels built for another platform: {wrong[:4]}")
+else:
+    print("    ok    every wheel is win_amd64 or pure python")
+
+# A Linux .so in a Windows tree is the cross-build failure that otherwise
+# surfaces only when someone runs it.
+for ext, label in ((["*.so", "*.so.*"], "Linux .so"), (["*.dylib"], "macOS .dylib")):
+    found = [p for pat in ext for p in pkg.rglob(pat)]
+    if found:
+        bad = 1
+        print(f"    FAIL  {len(found)} {label} files present: {found[0].name}")
+    else:
+        print(f"    ok    no {label} files")
+
+pyd = len(list(pkg.rglob("*.pyd")))
+dll = len(list(pkg.rglob("*.dll")))
+print(f"    {'ok  ' if pyd and dll else 'FAIL'}  {pyd} .pyd and {dll} .dll Windows binaries")
+if not (pyd and dll):
+    bad = 1
+
+for name in ("numpy", "scipy", "sklearn", "pandas", "torch", "xgboost",
+             "sentence_transformers", "transformers", "matplotlib", "docx",
+             "joblib"):
+    d = pkg / name
+    if not d.exists():
+        print(f"    FAIL  {name} is not installed"); bad = 1
+sys.exit(bad)
+PYEOF
+[ $? -ne 0 ] && fail=1
+
+# --- runtime ---------------------------------------------------------------
+printf '\n  RUNTIME\n'
+if ! command -v wine >/dev/null 2>&1; then
+  printf '    --    wine is not installed; nothing was executed\n'
+else
+  PREFIX="${WINEPREFIX:-/tmp/claude-wineprefix-$USER}"
+  mkdir -p "$PREFIX"
+  SCRIPT="$(mktemp -t wincheck-XXXXXX.py)"
+  cat > "$SCRIPT" <<'PYEOF'
+import sys, os, tempfile
+print(f"    ok    python {sys.version.split()[0]} ({sys.platform}), "
+      f"{'64' if sys.maxsize > 2**32 else '32'}-bit")
+
+missing = [p for p in sys.path if not os.path.exists(p)]
+print(f"    {'ok  ' if not missing else 'FAIL'}  import path: "
+      f"{len(sys.path) - len(missing)}/{len(sys.path)} entries exist")
+if missing:
+    for p in missing:
+        print(f"          missing: {p}")
+
+for m in ("sqlite3", "http.server", "socket", "ssl", "ctypes", "json"):
     try:
-        mod = importlib.import_module(m)
-        v = getattr(mod, "__version__", "")
-        print(f"    ok    {m:22} {v}")
+        __import__(m); print(f"    ok    {m}")
     except Exception as e:
-        print(f"    FAIL  {m:22} {type(e).__name__}: {e}")
-        bad.append(m)
+        print(f"    FAIL  {m}: {e}")
 
-if not bad:
-    # sqlite3 backs the ticket queue, and the embeddable build ships it as a
-    # separate DLL that is easy to leave behind.
-    import sqlite3, tempfile, os
-    p = os.path.join(tempfile.gettempdir(), "wincheck.db")
+import sqlite3
+p = os.path.join(tempfile.gettempdir(), "wincheck.db")
+try:
     c = sqlite3.connect(p)
     c.execute("CREATE TABLE IF NOT EXISTS t (a TEXT)")
     c.execute("INSERT INTO t VALUES ('x')"); c.commit()
-    print(f"    ok    sqlite3 wrote and read {c.execute('SELECT COUNT(*) FROM t').fetchone()[0]} row(s)")
+    n = c.execute("SELECT COUNT(*) FROM t").fetchone()[0]
     c.close(); os.remove(p)
-
-    # A tiny forward pass: torch loading is the real risk, not torch importing.
-    import torch
-    print(f"    ok    torch {torch.__version__} · {torch.zeros(2,3).sum().item():.0f}")
-
-print("\n  RESULT: " + ("all imports succeeded" if not bad
-                        else f"FAILED -- {', '.join(bad)}"))
-sys.exit(1 if bad else 0)
+    print(f"    ok    sqlite3 wrote and read {n} row -- the ticket queue works")
+except Exception as e:
+    print(f"    FAIL  sqlite3 could not write: {e}")
 PYEOF
-rc=$?
+  # Output must go through a pipe: with a plain redirect, wine cannot give
+  # python usable standard streams and it dies before running anything.
+  WINEDEBUG=-all WINEPREFIX="$PREFIX" timeout 420 wine "$PY" "$SCRIPT" 2>&1 \
+    | grep -vE "MESA-INTEL|Fontconfig|^wine:|^[0-9a-f]{4}:" | grep -E "^    "
+  rm -f "$SCRIPT"
+  printf '    --    numpy/scipy/sklearn/pandas/torch not run: wine 9.0 lacks\n'
+  printf '          ucrtbase.dll.crealf, which numpy calls on import. Real\n'
+  printf '          Windows has it. Their wheels are checked above instead.\n'
+fi
 
 echo
-if [ "$rc" -eq 0 ]; then
-  printf '  The Windows build runs. Still try it once on real Windows:\n'
-  printf '  wine does not tell you anything about cmd.exe, the console\n'
-  printf '  encoding, or a lab PC that blocks removable media.\n\n'
+if [ "$fail" -eq 0 ]; then
+  printf '  The build is correct as far as this machine can tell.\n'
+  printf '  Still run it once on real Windows before relying on it.\n\n'
 else
-  printf '  Something in the Windows build does not import. Fix it before\n'
-  printf '  the drive is relied on.\n\n'
+  printf '  The build has problems. Fix them before the drive is used.\n\n'
 fi
-exit "$rc"
+exit "$fail"

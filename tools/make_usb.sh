@@ -51,9 +51,14 @@ FREE=$(df -Pm "$DEST" | awk 'NR==2 {print $4}')
 # would not work from here anyway, the second is history nobody presents.
 say "project"
 mkdir -p "$OUT"
+# windows-runtime/ is excluded here and copied separately to windows/ below.
+# Without this it goes on the drive TWICE -- once as a stray windows-runtime/
+# folder and once as windows/ -- which is 1.7 GB instead of 856 MB and fills
+# a 3.8 GB stick that already has the owner's files on it.
 rsync -rtL --no-perms --no-owner --no-group --modify-window=2 \
   --exclude='.venv/' --exclude='.git/' --exclude='__pycache__/' \
   --exclude='results/cache/' --exclude='*.pyc' --exclude='results/helpdesk.db*' \
+  --exclude='windows-runtime/' --exclude='.cache-windows/' \
   ./ "$OUT/"
 
 # --- the model --------------------------------------------------------------
@@ -69,17 +74,38 @@ else
 fi
 
 # --- the Windows runtime ----------------------------------------------------
-# Optional: the drive still works on Linux without it. With it, the drive runs
-# on a Windows machine that has no Python and no internet -- which is what a
-# borrowed lecture-room PC usually is.
+# Shipped as ONE zip rather than 856 MB of unpacked files. Measured on the
+# drive this was built for: 2.5 MB/s sequential, 0.13 MB/s for small files.
+# The unpacked tree is tens of thousands of small files, so copying it took
+# an hour and a half; the zip takes two minutes. Windows unpacks it once to
+# its own disk on first run, which is also what makes every later launch fast
+# -- Python would otherwise read hundreds of megabytes of packages across a
+# 2.5 MB/s link every time. START.sh does the same thing on Linux.
 if [ -d windows-runtime/python ]; then
-  say "Windows runtime"
-  mkdir -p "$OUT/windows"
-  rsync -rtL --no-perms --no-owner --no-group --modify-window=2 \
-    windows-runtime/ "$OUT/windows/"
+  ZIP="$HERE/.cache-windows/windows-runtime.zip"
+  mkdir -p "$(dirname "$ZIP")"
+  # Rebuild the zip only when the runtime is newer, since zipping is a minute.
+  if [ ! -f "$ZIP" ] || [ -n "$(find windows-runtime -newer "$ZIP" -print -quit 2>/dev/null)" ]; then
+    say "packing the Windows runtime (about a minute)"
+    rm -f "$ZIP"
+    # -1: the drive is the bottleneck, not the processor.
+    zip -r -1 -q "$ZIP" windows-runtime || { echo "  zip failed" >&2; exit 1; }
+  fi
+  say "Windows runtime ($(du -h "$ZIP" | cut -f1) packed)"
+  rsync -t --no-perms --no-owner --no-group --modify-window=2 \
+    "$ZIP" "$OUT/windows-runtime.zip"
 else
   say "no windows-runtime/ -- drive will be Linux-only"
   say "  build it with: bash tools/build_windows_runtime.sh"
+fi
+
+# A run interrupted before this exclusion existed leaves the duplicate behind,
+# and it is pure waste on a drive this size. Say so rather than silently
+# carrying it.
+if [ -d "$OUT/windows-runtime" ]; then
+  say "NOTE: a stray windows-runtime/ is on the drive from an earlier run"
+  say "      ($(du -sh "$OUT/windows-runtime" | cut -f1)). Delete it:"
+  say "      rm -rf '$OUT/windows-runtime'"
 fi
 
 sync          # FAT32 buffers heavily; force it out before we check or report
@@ -108,20 +134,24 @@ DST_T=$(stat -c%s "$OUT"/wheels/torch-*.whl 2>/dev/null || echo 0)
 check "torch wheel is complete" "$DST_T" "$SRC_T"
 
 if [ -d windows-runtime/python ]; then
-  [ -f "$OUT/windows/python/python.exe" ] && printf '    ok    windows/python/python.exe\n' \
-    || { printf '    FAIL  windows/python/python.exe is missing\n'; fail=1; }
-  [ -f "$OUT/RUN.bat" ] && printf '    ok    RUN.bat\n' \
-    || { printf '    FAIL  RUN.bat is missing\n'; fail=1; }
-  # The path file is what makes the embeddable build see the packages at all.
-  if grep -q "packages" "$OUT"/windows/python/python3*._pth 2>/dev/null; then
-    printf '    ok    the import path names packages\n'
+  [ -f "$OUT/windows-runtime.zip" ] && printf '    ok    windows-runtime.zip\n' \
+    || { printf '    FAIL  windows-runtime.zip is missing\n'; fail=1; }
+  for b in RUN.bat CHECK.bat SEED.bat windows/_runtime.bat; do
+    [ -f "$OUT/$b" ] && printf '    ok    %s\n' "$b" \
+      || { printf '    FAIL  %s is missing\n' "$b"; fail=1; }
+  done
+  # A zip truncated by an interrupted copy unpacks to nothing on the night.
+  SRC_Z=$(stat -c%s "$HERE/.cache-windows/windows-runtime.zip" 2>/dev/null || echo 0)
+  DST_Z=$(stat -c%s "$OUT/windows-runtime.zip" 2>/dev/null || echo 0)
+  if [ "$SRC_Z" = "$DST_Z" ] && [ "$SRC_Z" != 0 ]; then
+    printf '    ok    the zip is complete (%s bytes)\n' "$DST_Z"
   else
-    printf '    FAIL  windows/python/python3xx._pth does not name packages\n'; fail=1
+    printf '    FAIL  the zip is truncated: %s of %s bytes\n' "$DST_Z" "$SRC_Z"; fail=1
   fi
-  if ls "$OUT"/windows/packages/torch/lib/*.dll >/dev/null 2>&1; then
-    printf '    ok    windows torch is a Windows build\n'
+  if unzip -tqq "$OUT/windows-runtime.zip" >/dev/null 2>&1; then
+    printf '    ok    the zip opens and its contents verify\n'
   else
-    printf '    FAIL  windows/packages/torch has no .dll\n'; fail=1
+    printf '    FAIL  the zip on the drive is corrupt\n'; fail=1
   fi
 fi
 

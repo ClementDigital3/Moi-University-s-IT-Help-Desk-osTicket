@@ -83,43 +83,43 @@ say "import path written to $(basename "$PTH")"
 PIP="${PIP:-$HERE/.venv/bin/pip}"
 [ -x "$PIP" ] || PIP="pip"
 
-# --platform tells pip which WHEELS are compatible, but it does not change how
-# dependency markers are evaluated: those are read against the machine pip is
-# running on. Cross-building from Linux, `platform_system == "Linux"` is
-# therefore true, and torch asks for seven CUDA packages that a Windows install
-# would never request -- cuda-toolkit, cudnn, nccl, cusparselt, nvshmem,
-# cuda-bindings, triton -- none of which this project uses even on Linux,
-# because it is CPU throughout. xgboost does the same with nvidia-nccl-cu13.
+# pip resolves dependencies against THIS machine even when --platform names
+# another one. Markers are the problem: cross-building from Linux,
+# `platform_system == "Linux"` is true, so torch asks for seven CUDA packages
+# a Windows install would never request, and xgboost asks for nvidia-nccl.
+# Worse, --target installs are invisible to the next pip run, so installing
+# sentence-transformers afterwards pulls torch in again and the whole
+# resolution collapses.
 #
-# So both are installed without dependencies, and torch's REAL Windows
-# requirements -- the unmarked entries in its own metadata -- are named here
-# instead. xgboost needs only numpy and scipy, which the main install brings.
-#
-# If torch is upgraded, re-read this list from the Windows wheel:
-#   unzip -p torch-*win_amd64.whl '*/METADATA' | grep '^Requires-Dist' | grep -v ';'
-TORCH_WIN_DEPS="filelock typing-extensions>=4.10.0 setuptools>=77.0.3 \
-sympy>=1.13.3 networkx>=2.5.1 jinja2 fsspec>=0.8.5"
+# So nothing is resolved. The working Linux environment is already the exact
+# package set that produced the reported results; its pinned versions are
+# taken as the list, and each is fetched as a Windows wheel with --no-deps.
+# No resolution means no markers, and the Windows tree ends up holding the
+# same versions the thesis was run with -- which is what reproducibility means
+# here anyway.
+VENV_PIP="$HERE/.venv/bin/pip"
+if [ -x "$VENV_PIP" ]; then
+  say "taking the package list from the working environment"
+  "$VENV_PIP" freeze | grep -viE '^(nvidia|triton|cuda)' > "$CACHE/win-pins.txt"
+else
+  say "no .venv to copy versions from -- falling back to requirements.txt"
+  grep -vE '^(--extra-index-url|#|$)' requirements.txt > "$CACHE/win-pins.txt"
+fi
 
-say "fetching torch (~124 MB) without its Linux-only CUDA dependencies"
+# Windows needs a couple of packages Linux does not: colorama is what click and
+# tqdm use for coloured output on a Windows console, and its absence shows up
+# as an ImportError at startup rather than as missing colour.
+cat >> "$CACHE/win-pins.txt" <<'EXTRA'
+colorama
+EXTRA
+
+COUNT=$(grep -c . "$CACHE/win-pins.txt")
+say "fetching $COUNT Windows packages (torch is ~124 MB) -- no resolution, pinned"
 "$PIP" install --target="$PKG_DIR" --upgrade \
-  --platform win_amd64 --python-version 3.12 --only-binary=:all: \
-  --no-deps torch==2.14.0+cpu \
+  --platform win_amd64 --python-version 3.12 --only-binary=:all: --no-deps \
+  -r "$CACHE/win-pins.txt" \
   --extra-index-url https://download.pytorch.org/whl/cpu -q \
-  || { echo "  could not fetch the Windows torch wheel" >&2; exit 1; }
-
-say "fetching xgboost"
-"$PIP" install --target="$PKG_DIR" --upgrade \
-  --platform win_amd64 --python-version 3.12 --only-binary=:all: \
-  --no-deps xgboost==3.4.1 -q \
-  || { echo "  could not fetch the Windows xgboost wheel" >&2; exit 1; }
-
-say "fetching everything else"
-grep -vE '^(xgboost|torch|--extra-index-url)' requirements.txt > "$CACHE/req-win.txt"
-# shellcheck disable=SC2086
-"$PIP" install --target="$PKG_DIR" --upgrade \
-  --platform win_amd64 --python-version 3.12 --only-binary=:all: \
-  -r "$CACHE/req-win.txt" $TORCH_WIN_DEPS -q \
-  || { echo "  could not fetch the remaining Windows packages" >&2; exit 1; }
+  || { echo "  could not fetch the Windows packages" >&2; exit 1; }
 
 # --- 4. trim ----------------------------------------------------------------
 # Test suites and bundled headers are a sizeable part of these wheels and

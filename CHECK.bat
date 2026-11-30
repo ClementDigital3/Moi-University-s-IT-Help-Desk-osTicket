@@ -1,41 +1,27 @@
 @echo off
 rem ===================================================================
-rem  Does this drive work on THIS Windows machine?
+rem  Does this drive work on THIS Windows computer?
 rem
-rem  Double-click this before the presentation, on the computer you
-rem  will present from. It loads every package and scores a real
-rem  ticket, then says WORKS or PROBLEM in plain words.
+rem  Double-click this BEFORE the presentation, on the machine you will
+rem  present from. It loads every package, does real arithmetic with
+rem  numpy, runs a forward pass through PyTorch, opens the ticket
+rem  database and scores a ticket through all three models. The last
+rem  line says WORKS or PROBLEM in plain words.
 rem
 rem  This matters because the drive is assembled on a Linux machine,
-rem  which cannot run Windows binaries -- so this is the first time
-rem  they are actually executed.
+rem  which cannot execute Windows binaries. This is the first time
+rem  numpy, scipy, scikit-learn, pandas and torch actually run.
 rem ===================================================================
 
-setlocal
 cd /d "%~dp0"
-title Checking this machine
-
+title Checking this computer
 chcp 65001 >nul 2>&1
-set "PYTHONUTF8=1"
-set "PYTHONIOENCODING=utf-8"
 
-set "PY=%~dp0windows\python\python.exe"
-if not exist "%PY%" (
-  echo.
-  echo   PROBLEM: the Windows runtime is not on this drive.
-  echo   Expected: %PY%
-  echo.
-  echo   The windows\ folder did not copy, or this drive was built
-  echo   for Linux only.
-  echo.
+call "%~dp0windows\_runtime.bat"
+if not defined PY (
   pause
   exit /b 1
 )
-
-set "HF_HOME=%~dp0model-cache"
-set "HF_HUB_OFFLINE=1"
-set "TRANSFORMERS_OFFLINE=1"
-set "TOKENIZERS_PARALLELISM=false"
 
 echo.
 echo   Checking. Loading PyTorch takes a moment the first time.
@@ -45,4 +31,3 @@ echo.
 
 echo.
 pause
-endlocal

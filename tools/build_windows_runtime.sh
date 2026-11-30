@@ -83,20 +83,43 @@ say "import path written to $(basename "$PTH")"
 PIP="${PIP:-$HERE/.venv/bin/pip}"
 [ -x "$PIP" ] || PIP="pip"
 
-say "fetching Windows packages (torch is ~124 MB)"
-grep -v '^xgboost' requirements.txt > "$CACHE/req-win.txt"
+# --platform tells pip which WHEELS are compatible, but it does not change how
+# dependency markers are evaluated: those are read against the machine pip is
+# running on. Cross-building from Linux, `platform_system == "Linux"` is
+# therefore true, and torch asks for seven CUDA packages that a Windows install
+# would never request -- cuda-toolkit, cudnn, nccl, cusparselt, nvshmem,
+# cuda-bindings, triton -- none of which this project uses even on Linux,
+# because it is CPU throughout. xgboost does the same with nvidia-nccl-cu13.
+#
+# So both are installed without dependencies, and torch's REAL Windows
+# requirements -- the unmarked entries in its own metadata -- are named here
+# instead. xgboost needs only numpy and scipy, which the main install brings.
+#
+# If torch is upgraded, re-read this list from the Windows wheel:
+#   unzip -p torch-*win_amd64.whl '*/METADATA' | grep '^Requires-Dist' | grep -v ';'
+TORCH_WIN_DEPS="filelock typing-extensions>=4.10.0 setuptools>=77.0.3 \
+sympy>=1.13.3 networkx>=2.5.1 jinja2 fsspec>=0.8.5"
+
+say "fetching torch (~124 MB) without its Linux-only CUDA dependencies"
 "$PIP" install --target="$PKG_DIR" --upgrade \
   --platform win_amd64 --python-version 3.12 --only-binary=:all: \
-  -r "$CACHE/req-win.txt" \
-  --extra-index-url https://download.pytorch.org/whl/cpu -q
+  --no-deps torch==2.14.0+cpu \
+  --extra-index-url https://download.pytorch.org/whl/cpu -q \
+  || { echo "  could not fetch the Windows torch wheel" >&2; exit 1; }
 
-# xgboost declares nvidia-nccl-cu13 on Linux. That marker is not even true on
-# Windows, but pip evaluates markers against THIS machine when cross-building,
-# so it would still try to fetch it. The project is CPU-only throughout.
 say "fetching xgboost"
 "$PIP" install --target="$PKG_DIR" --upgrade \
   --platform win_amd64 --python-version 3.12 --only-binary=:all: \
-  --no-deps xgboost==3.4.1 -q
+  --no-deps xgboost==3.4.1 -q \
+  || { echo "  could not fetch the Windows xgboost wheel" >&2; exit 1; }
+
+say "fetching everything else"
+grep -vE '^(xgboost|torch|--extra-index-url)' requirements.txt > "$CACHE/req-win.txt"
+# shellcheck disable=SC2086
+"$PIP" install --target="$PKG_DIR" --upgrade \
+  --platform win_amd64 --python-version 3.12 --only-binary=:all: \
+  -r "$CACHE/req-win.txt" $TORCH_WIN_DEPS -q \
+  || { echo "  could not fetch the remaining Windows packages" >&2; exit 1; }
 
 # --- 4. trim ----------------------------------------------------------------
 # Test suites and bundled headers are a sizeable part of these wheels and

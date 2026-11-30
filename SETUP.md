@@ -166,3 +166,69 @@ to Moi University's help desk. To use the real export: replace
 `data/raw/osticket_export.csv` (same columns), supply
 `data/raw/ground_truth_problem_ids.csv`, and run `make all`. Every table, figure
 and chapter regenerates.
+
+---
+
+## Running it with no internet, or from a USB drive
+
+For a presentation room with no reliable network. Everything installs from
+wheels carried alongside the project, and the one sentence-transformer model
+travels with it.
+
+### Building the drive
+
+From a machine that *does* have internet:
+
+```bash
+# 1. the packages, including the CPU build of torch
+pip download -r requirements.txt -d wheels \
+    --extra-index-url https://download.pytorch.org/whl/cpu
+pip download python-docx==1.2.0 lxml -d wheels --no-deps
+
+# 2. everything except the environment and the history
+rsync -rtL --exclude='.venv/' --exclude='.git/' --exclude='__pycache__/' \
+      --exclude='results/cache/' ./ /path/to/drive/msc-ticket-ml/
+
+# 3. the model, with its symlinks resolved -- see below
+rsync -rtL --exclude='blobs/' \
+  ~/.cache/huggingface/hub/models--sentence-transformers--all-MiniLM-L6-v2/ \
+  /path/to/drive/msc-ticket-ml/model-cache/hub/models--sentence-transformers--all-MiniLM-L6-v2/
+```
+
+About 530 MB in total, most of it wheels.
+
+### Running it
+
+```bash
+bash START.sh                 # this machine
+LAN=1 bash START.sh           # also on the local network, behind a password
+PORT=8010 bash START.sh       # if 8000 is taken
+bash tools/make_shortcut.sh   # a desktop icon, once per machine
+python -m tools.seed_demo     # put some tickets in the queue to show
+```
+
+### Three things that are easy to get wrong
+
+**The environment cannot live on the drive.** A virtual environment is built
+from symlinks and records absolute paths; a USB stick is normally FAT32, which
+stores neither, and the paths would break the moment it mounted somewhere else
+anyway. `START.sh` builds it once in `~/.cache/msc-ticket-ml/` on the host
+machine instead, and reuses it after that.
+
+**The model cache has to be dereferenced.** Hugging Face stores one copy in
+`blobs/` and symlinks to it from `snapshots/`. Copy it as-is to FAT32 and the
+symlinks are lost, leaving a model that looks present and cannot be read.
+`rsync -L` resolves them, and `blobs/` is then a duplicate worth excluding.
+`START.sh` sets `HF_HUB_OFFLINE=1`, so a missing file fails immediately rather
+than hanging on a network that lets nothing out.
+
+**xgboost asks for a CUDA library it does not need here.** On Linux it declares
+`nvidia-nccl-cu13`, which an offline install cannot find and which this project
+never uses — it runs on the CPU throughout. `START.sh` installs xgboost with
+`--no-deps` for that reason.
+
+### The wheels are not in the repository
+
+`wheels/` is in `.gitignore`: it is about 380 MB, and the torch wheel alone is
+188 MB, over GitHub's 100 MB per-file limit. Rebuild it with the `pip download`
+commands above.

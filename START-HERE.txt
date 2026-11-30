@@ -1,0 +1,82 @@
+ICT HELP DESK PROTOTYPE — running it from this drive
+Eliud Tuwei · MSc IT · Moi University
+
+
+TO START IT
+-----------
+
+Open a terminal in this folder and run:
+
+    bash START.sh
+
+It opens the browser when the models have loaded. Ctrl+C stops it.
+
+
+TO START IT BY CLICKING INSTEAD
+-------------------------------
+
+Once, on the machine you will present from:
+
+    bash tools/make_shortcut.sh
+
+That puts "ICT Help Desk prototype" on the desktop. Double-click it from then on.
+
+The shortcut has to live on the machine's own disk rather than on this drive.
+A USB stick is formatted FAT32, which has no way to record that a file may be
+run, so the desktop refuses to launch anything from here by clicking it. Run
+make_shortcut.sh again if the drive ever mounts at a different path, because
+the path is written into the shortcut when it is made.
+
+
+WHAT IT NEEDS
+-------------
+
+  Python 3.12       the packages on this drive are built for it specifically
+  About 3 GB free   on the machine's own disk, for the environment
+  No internet       everything installs from wheels/ and the model is in
+                    model-cache/
+
+The first run on a new machine takes a few minutes while it unpacks PyTorch.
+Every run after that starts in seconds. The environment is built once in
+~/.cache/msc-ticket-ml/ and reused -- it cannot live on this drive, because a
+virtual environment is made of symlinks and absolute paths and FAT32 keeps
+neither.
+
+
+THE SIX VIEWS
+-------------
+
+  /submit          a ticket arrives and is triaged on the way in
+  /tickets         the queue -- where each one went, and every hand-off
+  /                Arm A, the end-to-end model
+  /classification  Arm B · B1   category alone
+  /routing         Arm B · B2   resolver team alone
+  /recommendation  Arm B · B3   past resolutions alone
+  /cascade         Arm B        all three chained
+  /dashboard       Chapter Four, as evidence you can click through
+
+The dashboard has a presentation mode: press P, or add ?present to the address.
+Arrow keys move between sections, Escape leaves it.
+
+
+SHOWING IT ON A PROJECTOR OR A SECOND MACHINE
+---------------------------------------------
+
+    LAN=1 bash START.sh
+
+That serves it to the local network and prints a username and password, which
+anything on the same wifi can use. Without LAN=1 it stays on this machine only.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+
+  "python3 is not installed"        install Python 3.12 on that machine
+  "this machine has 3.11"           the wheels here are 3.12-only
+  port already in use               PORT=8010 bash START.sh
+  the dashboard looks empty         results/ did not copy fully; recopy it
+  it asks for a password            that is LAN mode; the password is printed
+                                    in the terminal when it starts
+
+The tickets you create live in results/helpdesk.db on this drive, so anything
+you demonstrate now will still be there at the presentation.

@@ -4,7 +4,7 @@ PY := .venv/bin/python
 
 .PHONY: help setup data prep models analysis chapters dashboard demo demo-lan all \
         learn-status learn-curve \
-        m1 m2 m3 end2end export clean-cache clean-results status tickets
+        m1 m2 m3 end2end export clean-cache clean-results status tickets seed usb
 
 help:
 	@echo ""
@@ -43,6 +43,10 @@ help:
 	@echo ""
 	@echo "  TICKETS"
 	@echo "    make tickets      where tickets went, and every hand-off"
+	@echo "    make seed         put demonstration tickets in the queue"
+	@echo ""
+	@echo "  PRESENTING"
+	@echo "    make usb DRIVE=/media/you/STICK   build the offline drive"
 	@echo ""
 	@echo "  HOUSEKEEPING"
 	@echo "    make status       what has been run, what is stale"
@@ -73,6 +77,14 @@ analysis:
 
 tickets:
 	$(PY) -m tools.tickets
+
+seed:
+	$(PY) -m tools.seed_demo
+
+# make usb DRIVE=/media/you/STICK
+usb:
+	@[ -n "$(DRIVE)" ] || { echo "  usage: make usb DRIVE=/media/you/STICK"; exit 1; }
+	@bash tools/make_usb.sh "$(DRIVE)"
 
 learn-status: ; $(PY) -m analysis.learn --promote
 learn-curve:  ; $(PY) -m analysis.learn --curve

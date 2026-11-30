@@ -92,8 +92,12 @@ def convert(path, check_only=False):
     bundle = _walk(bundle, PortableXGB)
 
     # Round-trip through disk, because that is where it has to survive.
+    # compress=3 matches what export.py writes. Without it the Arm A bundle
+    # goes from 34 MB to 119 MB -- UBJSON is bulkier than the buffer it
+    # replaces, and uncompressed it is three and a half times the size, on a
+    # drive that writes at 2.5 MB/s.
     tmp = path + ".converting"
-    joblib.dump(bundle, tmp)
+    joblib.dump(bundle, tmp, compress=3)
     reloaded = joblib.load(tmp)
 
     after = {p: m.predict_proba(X) for p, m in _xgb_models(reloaded)}

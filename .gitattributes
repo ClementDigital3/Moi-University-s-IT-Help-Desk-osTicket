@@ -1,0 +1,4 @@
+# Windows launchers: cmd.exe is unreliable with LF-only batch files, so these
+# keep CRLF wherever the repository is cloned.
+*.bat text eol=crlf
+START-HERE.txt text eol=crlf

@@ -483,7 +483,8 @@ def main():
     ap.add_argument("--auth", nargs="?", const="generate", default=None,
                     metavar="USER:PASS",
                     help="require a password off-loopback; bare --auth generates one")
-    ap.add_argument("--open", action="store_true", help="open a browser window")
+    ap.add_argument("--open", nargs="?", const="/", default=None, metavar="PATH",
+                    help="open a browser window, optionally on a given page")
     args = ap.parse_args()
     if args.lan:
         args.host = "0.0.0.0"
@@ -533,7 +534,9 @@ def main():
                   " use it.\n  add --auth before exposing this beyond the local network.")
     print("\n  press Ctrl+C to stop\n")
     if args.open:
-        webbrowser.open(url)
+        # The launchers land on /submit: a ticket arriving is where the system
+        # starts, and it is the page to open a demonstration on.
+        webbrowser.open(url.rstrip("/") + "/" + args.open.lstrip("/"))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

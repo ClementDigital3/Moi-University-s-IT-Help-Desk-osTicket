@@ -32,7 +32,9 @@ say() { printf '  %s\n' "$*"; }
 printf '\n  Building the presentation drive\n    %s\n\n' "$OUT"
 
 # --- space -----------------------------------------------------------------
-NEED=700          # MB, with room to spare
+# 700 MB for the Linux side; the Windows runtime roughly doubles it.
+NEED=700
+[ -d windows-runtime/python ] && NEED=1700
 FREE=$(df -Pm "$DEST" | awk 'NR==2 {print $4}')
 [ "$FREE" -ge "$NEED" ] || {
   echo "  only ${FREE} MB free on that drive; about ${NEED} MB is needed" >&2
@@ -66,6 +68,20 @@ else
   say "WARNING: the model is not in this machine's cache -- Arm B will not run"
 fi
 
+# --- the Windows runtime ----------------------------------------------------
+# Optional: the drive still works on Linux without it. With it, the drive runs
+# on a Windows machine that has no Python and no internet -- which is what a
+# borrowed lecture-room PC usually is.
+if [ -d windows-runtime/python ]; then
+  say "Windows runtime"
+  mkdir -p "$OUT/windows"
+  rsync -rtL --no-perms --no-owner --no-group --modify-window=2 \
+    windows-runtime/ "$OUT/windows/"
+else
+  say "no windows-runtime/ -- drive will be Linux-only"
+  say "  build it with: bash tools/build_windows_runtime.sh"
+fi
+
 sync          # FAT32 buffers heavily; force it out before we check or report
 
 # --- check what actually landed ---------------------------------------------
@@ -91,12 +107,32 @@ SRC_T=$(stat -c%s wheels/torch-*.whl 2>/dev/null || echo 0)
 DST_T=$(stat -c%s "$OUT"/wheels/torch-*.whl 2>/dev/null || echo 0)
 check "torch wheel is complete" "$DST_T" "$SRC_T"
 
+if [ -d windows-runtime/python ]; then
+  [ -f "$OUT/windows/python/python.exe" ] && printf '    ok    windows/python/python.exe\n' \
+    || { printf '    FAIL  windows/python/python.exe is missing\n'; fail=1; }
+  [ -f "$OUT/RUN.bat" ] && printf '    ok    RUN.bat\n' \
+    || { printf '    FAIL  RUN.bat is missing\n'; fail=1; }
+  # The path file is what makes the embeddable build see the packages at all.
+  if grep -q "packages" "$OUT"/windows/python/python3*._pth 2>/dev/null; then
+    printf '    ok    the import path names packages\n'
+  else
+    printf '    FAIL  windows/python/python3xx._pth does not name packages\n'; fail=1
+  fi
+  if ls "$OUT"/windows/packages/torch/lib/*.dll >/dev/null 2>&1; then
+    printf '    ok    windows torch is a Windows build\n'
+  else
+    printf '    FAIL  windows/packages/torch has no .dll\n'; fail=1
+  fi
+fi
+
 echo
 if [ "$fail" -eq 0 ]; then
   printf '  Done — %s on the drive.\n\n' "$(du -sh "$OUT" | cut -f1)"
   printf '  On the presenting machine:\n'
   printf '    cd "%s"\n' "$OUT"
-  printf '    bash START.sh\n\n'
+  printf '    bash START.sh            (Linux)\n'
+  [ -d windows-runtime/python ] && printf '    double-click RUN.bat     (Windows)\n'
+  printf '\n'
   printf '  Eject it properly. This is FAT32: pulling it out while it is\n'
   printf '  mounted can lose the whole folder without saying anything.\n\n'
 else

@@ -2,49 +2,66 @@ ICT HELP DESK PROTOTYPE — running it from this drive
 Eliud Tuwei · MSc IT · Moi University
 
 
-TO START IT
------------
+ON WINDOWS
+----------
 
-Open a terminal in this folder and run:
+    Double-click  RUN.bat
+
+That is all. Nothing is installed and nothing is needed on the machine: not
+Python, not administrator rights, not an internet connection. Python and every
+package are in the windows\ folder on this drive, and the model is in
+model-cache\.
+
+A black window opens, the models load for about half a minute, and the browser
+opens by itself on the ticket form. Closing that window stops it.
+
+Double-click SEED.bat first if you want tickets already in the queue.
+
+If port 8000 is taken on that machine, open a Command Prompt in this folder:
+
+    RUN.bat 8010
+
+
+ON LINUX
+--------
+
+Open a terminal in this folder:
 
     bash START.sh
 
 It opens the browser when the models have loaded. Ctrl+C stops it.
 
-
-TO START IT BY CLICKING INSTEAD
--------------------------------
-
-Once, on the machine you will present from:
+To start it by clicking instead, once per machine:
 
     bash tools/make_shortcut.sh
 
-That puts "ICT Help Desk prototype" on the desktop. Double-click it from then on.
-
-The shortcut has to live on the machine's own disk rather than on this drive.
-A USB stick is formatted FAT32, which has no way to record that a file may be
-run, so the desktop refuses to launch anything from here by clicking it. Run
-make_shortcut.sh again if the drive ever mounts at a different path, because
-the path is written into the shortcut when it is made.
-
-
-WHAT IT NEEDS
--------------
-
-  Python 3.12       the packages on this drive are built for it specifically
-  About 3 GB free   on the machine's own disk, for the environment
-  No internet       everything installs from wheels/ and the model is in
-                    model-cache/
-
-The first run on a new machine takes a few minutes while it unpacks PyTorch.
-Every run after that starts in seconds. The environment is built once in
-~/.cache/msc-ticket-ml/ and reused -- it cannot live on this drive, because a
-virtual environment is made of symlinks and absolute paths and FAT32 keeps
-neither.
+That puts "ICT Help Desk prototype" on the desktop. The shortcut has to live on
+the machine's own disk rather than here: a FAT32 drive cannot record that a
+file may be run, so the Linux desktop refuses to launch anything from this
+drive by clicking it. Windows has no such restriction, which is why RUN.bat
+works directly. Run make_shortcut.sh again if the drive ever mounts at a
+different path, because the path is written in when the shortcut is made.
 
 
-THE SIX VIEWS
--------------
+WHAT EACH SIDE NEEDS
+--------------------
+
+  Windows    Nothing. It is all on the drive.
+
+  Linux      Python 3.12 on the machine, and about 3 GB free on its own disk.
+             The first run builds an environment from wheels/ -- a few minutes,
+             no internet needed -- into ~/.cache/msc-ticket-ml/, and reuses it
+             after that. It cannot live on this drive: a virtual environment is
+             made of symlinks and absolute paths, and FAT32 keeps neither.
+             Windows sidesteps this because its runtime is a plain folder
+             rather than a virtual environment.
+
+Either way, do one practice run on the actual machine beforehand. The first
+start is the slow one, and that is not the moment to find it out.
+
+
+THE EIGHT VIEWS
+---------------
 
   /submit          a ticket arrives and is triaged on the way in
   /tickets         the queue -- where each one went, and every hand-off
@@ -65,37 +82,51 @@ PUTTING SOMETHING IN THE QUEUE FIRST
 An empty queue is a weak opening slide: the per-team table, the hand-off list
 and the reassignment rate all need tickets before any of them says anything.
 
-    python -m tools.seed_demo            add seven tickets
-    python -m tools.seed_demo --reset    clear it and start again
-
-Run it with the environment the launcher built:
-
-    ~/.cache/msc-ticket-ml/venv/bin/python -m tools.seed_demo
+  Windows      double-click SEED.bat        (SEED.bat --reset to clear first)
+  Linux        ~/.cache/msc-ticket-ml/venv/bin/python -m tools.seed_demo
 
 The categories and teams come from running the real models, so what the queue
-shows is what this system actually decided, not something typed in. The
-tickets themselves are written examples -- realistic for a university ICT
-desk, and not records of anything that happened.
+shows is what this system actually decided, not something typed in. The tickets
+themselves are written examples -- realistic for a university ICT desk, and not
+records of anything that happened.
 
 
 SHOWING IT ON A PROJECTOR OR A SECOND MACHINE
 ---------------------------------------------
+
+Linux:
 
     LAN=1 bash START.sh
 
 That serves it to the local network and prints a username and password, which
 anything on the same wifi can use. Without LAN=1 it stays on this machine only.
 
+On Windows the simplest route is to plug the projector into the machine that is
+already running it.
+
 
 IF SOMETHING GOES WRONG
 -----------------------
 
-  "python3 is not installed"        install Python 3.12 on that machine
-  "this machine has 3.11"           the wheels here are 3.12-only
-  port already in use               PORT=8010 bash START.sh
-  the dashboard looks empty         results/ did not copy fully; recopy it
-  it asks for a password            that is LAN mode; the password is printed
-                                    in the terminal when it starts
+  Windows: the black window flashes and vanishes
+      Open a Command Prompt in this folder and run RUN.bat from there, so the
+      error stays on screen long enough to read.
 
-The tickets you create live in results/helpdesk.db on this drive, so anything
-you demonstrate now will still be there at the presentation.
+  Windows: "The Windows runtime is not on this drive"
+      The windows\ folder did not copy, or this drive was built Linux-only.
+
+  Linux: "python3 is not installed" / "this machine has 3.11"
+      The wheels here are built for Python 3.12 and no other version.
+
+  Port already in use
+      RUN.bat 8010     or     PORT=8010 bash START.sh
+
+  The dashboard looks empty
+      results/ did not copy fully. Rebuild the drive.
+
+  It asks for a username and password
+      That is LAN mode. The password is printed in the window at startup.
+
+The tickets you create live in results\helpdesk.db on this drive, so whatever
+you demonstrate now is still there at the presentation -- and it carries
+between the Windows and Linux sides, because both read the same file.

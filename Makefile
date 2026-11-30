@@ -4,7 +4,7 @@ PY := .venv/bin/python
 
 .PHONY: help setup data prep models analysis chapters dashboard demo demo-lan all \
         learn-status learn-curve \
-        m1 m2 m3 end2end export clean-cache clean-results status tickets seed usb
+        m1 m2 m3 end2end export clean-cache clean-results status tickets seed usb usb-windows
 
 help:
 	@echo ""
@@ -47,6 +47,7 @@ help:
 	@echo ""
 	@echo "  PRESENTING"
 	@echo "    make usb DRIVE=/media/you/STICK   build the offline drive"
+	@echo "    make usb-windows                  add a Windows runtime (once)"
 	@echo ""
 	@echo "  HOUSEKEEPING"
 	@echo "    make status       what has been run, what is stale"
@@ -80,6 +81,10 @@ tickets:
 
 seed:
 	$(PY) -m tools.seed_demo
+
+# Build the Windows runtime once (needs internet), then: make usb DRIVE=...
+usb-windows:
+	@bash tools/build_windows_runtime.sh
 
 # make usb DRIVE=/media/you/STICK
 usb:

@@ -7,6 +7,11 @@ __pycache__/
 # hard limit. The README documents how to re-fetch them.
 wheels/
 
+# The Windows runtime: an embeddable Python plus every dependency as Windows
+# binaries, about 1.2 GB. Rebuilt by tools/build_windows_runtime.sh.
+windows-runtime/
+.cache-windows/
+
 # Caches and fitted binaries. All regenerable from the pipeline:
 #   results/cache      sentence embeddings + fitted branch probabilities
 #   results/deploy     the 34 MB serving bundle  -> models.end_to_end.export

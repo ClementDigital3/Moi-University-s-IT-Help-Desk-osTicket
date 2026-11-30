@@ -59,6 +59,25 @@ The dashboard has a presentation mode: press P, or add ?present to the address.
 Arrow keys move between sections, Escape leaves it.
 
 
+PUTTING SOMETHING IN THE QUEUE FIRST
+------------------------------------
+
+An empty queue is a weak opening slide: the per-team table, the hand-off list
+and the reassignment rate all need tickets before any of them says anything.
+
+    python -m tools.seed_demo            add seven tickets
+    python -m tools.seed_demo --reset    clear it and start again
+
+Run it with the environment the launcher built:
+
+    ~/.cache/msc-ticket-ml/venv/bin/python -m tools.seed_demo
+
+The categories and teams come from running the real models, so what the queue
+shows is what this system actually decided, not something typed in. The
+tickets themselves are written examples -- realistic for a university ICT
+desk, and not records of anything that happened.
+
+
 SHOWING IT ON A PROJECTOR OR A SECOND MACHINE
 ---------------------------------------------
 

@@ -32,6 +32,30 @@
     padding:10px 12px;margin-bottom:7px;background:var(--surface-2)}
   .sh .t{font-size:var(--t-sm);color:var(--ink-2)}
   .again{margin-top:var(--s5)}
+  /* The resolved state. It reads as an answer rather than a receipt, because
+     that is what it is: the requester's problem is fixed and the fix is on
+     screen. The previous version of this page could only say "logged". */
+  .answered{background:var(--good-bg);border:1px solid var(--good-line);
+    border-radius:var(--r-sm);padding:var(--s4);margin-top:var(--s3);
+    text-align:left}
+  .answered h3{margin:0 0 var(--s2);font-size:var(--t-sm);
+    text-transform:uppercase;letter-spacing:.07em;color:var(--good-ink)}
+  .answered .fix{font-size:var(--t-md);color:var(--ink);line-height:1.55}
+  .pending{background:var(--warn-bg);border:1px solid var(--warn-line);
+    border-radius:var(--r-sm);padding:var(--s4);margin-top:var(--s3);
+    text-align:left}
+  .pending h3{margin:0 0 var(--s2);font-size:var(--t-sm);
+    text-transform:uppercase;letter-spacing:.07em;color:var(--warn-ink)}
+  .pending .fix{font-size:var(--t-md);color:var(--ink);line-height:1.55}
+  .held{background:var(--surface-2);border:1px solid var(--border);
+    border-radius:var(--r-sm);padding:var(--s4);margin-top:var(--s3);
+    text-align:left}
+  .held h3{margin:0 0 var(--s2);font-size:var(--t-sm);
+    text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3)}
+  .held ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:var(--t-sm)}
+  .held li{margin-bottom:4px}
+  .basis{color:var(--ink-3);font-size:var(--t-xs);margin-top:var(--s3);
+    line-height:1.5}
 </style>
 </head>
 <body>
@@ -49,9 +73,12 @@
   <main>
     <div class="card intake" id="panel">
       <p class="lead">
-        This is the requester's view. What you write here is scored by the three
-        Arm&nbsp;B models, routed to a team, and placed in the queue. Nothing is
-        closed automatically &mdash; a person decides.
+        This is the requester's view. What you write here is scored by the four
+        Arm&nbsp;B models and either <b>answered on the spot</b> or placed in a
+        queue for a person. The fourth model decides which, and it only answers
+        when it can hold the error rate of everything it answers below a set
+        tolerance &mdash; so a ticket reaching a person is the system saying it
+        could not make sense of this one.
       </p>
       <form id="f">
         <div class="field">
@@ -103,47 +130,141 @@ function confirmView(d) {
   const t = d.ticket, tri = d.triage || {};
   const routed = tri.routing || {};
   const cat = tri.category || {};
+  const g = tri.gate || {};
   const fixes = (tri.retrieval && tri.retrieval.resolutions) || [];
 
-  // An abstention is shown as what it is. A requester told "routed to the help
-  // desk" when the model had no confident answer would read that as a decision
-  // rather than a deferral, and the thesis argues precisely for making the
-  // difference visible.
+  /* An abstention is shown as what it is. A requester told "routed to the help
+     desk" when the model had no confident answer would read that as a decision
+     rather than a deferral, and the thesis argues precisely for making the
+     difference visible. */
   const unsure = routed.abstain;
+
+  /* What the fourth model did. This is the branch the page previously did not
+     have, and its absence was the whole problem: a ticket that had ALREADY
+     been closed with an answer was reported as "logged, routed to a team,
+     while you wait here are some similar fixes, see it in the queue". The
+     requester was sent to a queue to wait for work that was finished, and the
+     one idea the system exists to demonstrate was invisible at the exact
+     moment it happened. */
+  const action = d.action || g.action || null;
+  const pct = v => (100 * v).toFixed(v != null && 100 * v % 1 ? 1 : 0) + "%";
+
+  const head = action === "auto"
+    ? {kicker: "Resolved", sub: "Closed on arrival &mdash; no one had to pick it up."}
+    : action === "suggest"
+    ? {kicker: "Ticket logged", sub: "A likely answer is attached for a person to confirm."}
+    : {kicker: "Ticket logged", sub: "Keep this reference &mdash; you can look it up on the queue."};
+
+  const answered = action === "auto" && g.resolution ? `
+    <div class="answered">
+      <h3>What was done</h3>
+      <div class="fix">${esc(g.resolution)}</div>
+      <div class="basis">
+        Resolved without a person because the system put the chance this fix
+        applies at <b>${pct(g.confidence)}</b>, at or above the
+        <b>${pct(g.threshold)}</b> it requires. That requirement is set so the
+        error rate across everything it closes by itself stays under
+        <b>${pct(g.alpha)}</b> &mdash; and so that no single ticket is closed
+        below that mark either. It is based on
+        <b>${esc(g.from_ticket)}</b> and ${g.backed_by} similar past
+        ticket${g.backed_by === 1 ? "" : "s"}.
+      </div>
+    </div>` : "";
+
+  const pending = action === "suggest" && g.resolution ? `
+    <div class="pending">
+      <h3>Likely answer &mdash; awaiting confirmation</h3>
+      <div class="fix">${esc(g.resolution)}</div>
+      <div class="basis">
+        The system did not close this itself: it put the chance this fix applies
+        at <b>${pct(g.confidence)}</b>, short of the <b>${pct(g.threshold)}</b>
+        it requires before acting alone. A person will check it rather than
+        the answer simply being sent.
+      </div>
+    </div>` : "";
+
+  const held = action === "escalate" ? `
+    <div class="held">
+      <h3>A person will handle this one</h3>
+      ${(g.why && g.why.length) ? `
+        <ul>${g.why.map(w => `<li>${esc(w.says)}</li>`).join("")}</ul>` : ""}
+      <div class="basis">
+        The system declined to answer rather than guessing. Adding detail
+        &mdash; an error message, a unit code, which building &mdash; is what
+        usually lets it recognise a problem it has seen before.
+      </div>
+    </div>` : "";
+
+  /* Only offered on an auto-resolution, and it is not a courtesy. A reopened
+     auto-resolution is the one measurement that tests the error bound on live
+     tickets instead of on the held-out split, and until now nothing in the
+     requester's path could produce one. */
+  const undo = action === "auto" ? `
+    <button class="act" id="didnt" type="button">This did not fix it</button>` : "";
 
   $("#panel").innerHTML = `
     <div class="done">
       <div style="font-size:var(--t-sm);color:var(--ink-3);text-transform:uppercase;
-                  letter-spacing:.07em;font-weight:720">Ticket logged</div>
+                  letter-spacing:.07em;font-weight:720">${head.kicker}</div>
       <span class="ref">${esc(t.ref)}</span>
-      <div style="color:var(--ink-3);font-size:var(--t-sm)">
-        Keep this reference &mdash; you can look it up on the queue.</div>
+      <div style="color:var(--ink-3);font-size:var(--t-sm)">${head.sub}</div>
 
       <div class="routed">
-        Routed to <b>${esc(t.team || "the help desk")}</b>${
+        ${action === "auto" ? "Handled by" : "Routed to"}
+        <b>${esc(t.team || "the help desk")}</b>${
           cat.label ? ` as <b>${esc(cat.label)}</b>` : ""}.
       </div>
 
-      ${unsure ? `<div class="lowconf">
-        The model was <b>not confident</b> about this one, so it has gone to the
-        first line rather than straight to a specialist team. A person will look
-        at it and route it properly. Adding detail &mdash; an error message, a
-        unit code, which building &mdash; is what usually makes the difference.
+      ${unsure && action !== "auto" ? `<div class="lowconf">
+        The model was <b>not confident</b> about the team for this one, so it has
+        gone to the first line rather than straight to a specialist. A person
+        will route it properly.
       </div>` : ""}
 
-      ${fixes.length ? `<div class="selfhelp">
+      ${answered}${pending}${held}
+
+      ${(action !== "auto" && fixes.length) ? `<div class="selfhelp">
         <h3>While you wait &mdash; these fixed similar tickets</h3>
-        ${fixes.slice(0, 2).map(g => `<div class="sh">
-          <div class="t">${esc(g.resolution || g.text || "")}</div></div>`).join("")}
+        ${fixes.slice(0, 2).map(gx => `<div class="sh">
+          <div class="t">${esc(gx.resolution || gx.text || "")}</div></div>`).join("")}
       </div>` : ""}
 
       <div class="actions again">
-        <a class="act primary" href="/tickets">See it in the queue</a>
-        <button class="act" id="another" type="button">Submit another</button>
+        ${undo}
+        <a class="act ${action === "auto" ? "" : "primary"}" href="/tickets">See it in the queue</a>
+        <button class="act ${action === "auto" ? "primary" : ""}" id="another" type="button">Submit another</button>
       </div>
+      <div id="err2"></div>
     </div>`;
 
-  $("#another").addEventListener("click", () => location.reload());
+  const again = document.getElementById("another");
+  if (again) again.addEventListener("click", () => location.reload());
+
+  const didnt = document.getElementById("didnt");
+  if (didnt) didnt.addEventListener("click", async () => {
+    didnt.disabled = true;
+    didnt.textContent = "Reopening…";
+    try {
+      const res = await fetch("/api/ticket", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ref: t.ref, action: "reopen", actor: "requester",
+                              note: "requester says the automatic resolution did not fix it"}),
+      });
+      const out = await res.json();
+      if (out.error) throw new Error(out.error);
+      didnt.remove();
+      document.getElementById("err2").innerHTML =
+        `<div class="lowconf" style="text-align:left">Reopened. It is back in
+         the queue for a person, and it is recorded as the system having been
+         wrong to close it &mdash; which is how the error rate is checked
+         against real tickets rather than only against the test set.</div>`;
+    } catch (e) {
+      didnt.disabled = false;
+      didnt.textContent = "This did not fix it";
+      document.getElementById("err2").innerHTML =
+        `<div class="err">${esc(e.message)}</div>`;
+    }
+  });
 }
 
 $("#f").addEventListener("submit", async (e) => {

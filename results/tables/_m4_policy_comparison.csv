@@ -1,0 +1,5 @@
+Policy,Automated %,Selective risk,Threshold chosen,Risk guaranteed
+Similarity >= 0.7 (the rule in the code today),56.4,0.0077,by inspection of a band table,no
+Best similarity threshold within alpha=0.05 (oracle),88.1,<= 0.05 by construction,with the held-out labels -- not deployable,no
+"Gate, aggregate bound only (threshold 0.3055)",94.8,0.0434,on a calibration split,in aggregate only -- individual tickets may be below tolerance
+"Gate, shipped: aggregate + per-ticket floor (threshold 0.9615)",83.0,0.0,"on a calibration split, before seeing held-out data","yes -- aggregate bounded at 0.05 with 90% confidence, AND every automated ticket at or above 95% individually"

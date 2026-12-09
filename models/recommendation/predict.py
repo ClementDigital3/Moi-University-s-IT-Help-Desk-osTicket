@@ -5,11 +5,12 @@ Inference for Arm B model B3 — rank resolved tickets by similarity.
 context-aware variant the evaluation selected. Pass None to retrieve over the
 whole archive.
 """
-import os, re
+import os
 import numpy as np
 import joblib
 from sklearn.metrics.pairwise import cosine_similarity
 
+from shared import gate
 from shared.serving import ticket_frame, encode
 from .export import BUNDLE
 
@@ -18,22 +19,12 @@ _B = {}
 # Two resolutions describing the same fix often differ only in their closing
 # line -- "Ticket closed", "User confirmed the issue was resolved". Grouping on
 # exact text leaves the resolver reading one fix three times, which is the
-# problem collapsing was meant to solve. Similarity on the token set is used
-# instead of a list of known phrases, so this keeps working on an export whose
-# boilerplate is written differently.
-SAME_FIX_ABOVE = 0.80
-
-
-def _fix_key(text):
-    return frozenset(w for w in re.findall(r"[a-z]+", (text or "").lower()) if len(w) > 2)
-
-
-def _same_fix(a, b):
-    if not a or not b:
-        return False
-    inter = len(a & b)
-    return inter / max(len(a | b), 1) >= SAME_FIX_ABOVE
-
+# problem collapsing was meant to solve.
+#
+# The rule itself now lives in shared/gate.py, because B4 reasons about this
+# same list and the two have to collapse it identically. If they did not, the
+# gate's "three distinct answers" would describe a different screen than the
+# resolver is looking at, and its features would be about a ticket nobody sees.
 # Calibrated on the held-out set: at this similarity every flagged pair shared
 # the same underlying problem (47 of 924 queries). A duplicate is not a separate
 # capability -- it is this model's own similarity scale at its top end, which is
@@ -123,19 +114,18 @@ def predict(subject="", description="", category=None, top_k=GROUP_FROM,
     # the same fix repeated. A resolver wants a short list of options, not one
     # option listed five times; the count of tickets behind each is itself
     # evidence, so it is kept rather than discarded.
-    grouped = []
-    for m in out:
-        key = (m["resolution"] or "").strip()
-        fk = _fix_key(key)
-        hit = next((g for g in grouped
-                    if g["resolution"] == key or _same_fix(g["_fix"], fk)), None)
+    ids = gate.fix_ids([m["resolution"] for m in out])
+    byid = {}
+    for m, gid in zip(out, ids):
+        m["fix"] = gid
+        hit = byid.get(gid)
         if hit:
             hit["seen_in"] += 1
             hit["tickets"].append(m["ticket_id"])
             hit["evidence"] += m["similarity"]
         else:
-            grouped.append({
-                "resolution": key, "_fix": fk,
+            byid[gid] = {
+                "resolution": (m["resolution"] or "").strip(),
                 "seen_in": 1, "tickets": [m["ticket_id"]],
                 "ticket_id": m["ticket_id"], "subject": m["subject"],
                 "category": m["category"], "team": m["team"],
@@ -143,17 +133,26 @@ def predict(subject="", description="", category=None, top_k=GROUP_FROM,
                 "evidence": m["similarity"],
                 "applicability": _applicability(m["similarity"]),
                 "can_resolve": bool(m["similarity"] >= RESOLVE_ABOVE),
-            })
+            }
+    grouped = list(byid.values())
     # ordered by the evidence standing behind each fix, not by the single
     # closest ticket that happens to mention it
     grouped.sort(key=lambda g: g["evidence"], reverse=True)
     for g in grouped:
         g["evidence"] = round(g["evidence"], 4)
-        g.pop("_fix", None)
     grouped = grouped[:SHOW_RESOLUTIONS]
 
     return {
         "matches": out[:5],
+        # The full ranked list, in the shape shared/gate.py expects. B4 reasons
+        # over all of it -- how many distinct answers the archive holds, how
+        # much of it stands behind the leading one -- which the top five cannot
+        # show. Published here rather than retrieved a second time by the gate,
+        # so both are looking at one ranking.
+        "ranked": [{"sim": m["similarity"], "category": m["category"],
+                    "team": m["team"], "fix": m["fix"],
+                    "ticket_id": m["ticket_id"], "resolution": m["resolution"]}
+                   for m in out],
         "resolutions": grouped,
         "resolve_above": RESOLVE_ABOVE,
         "duplicate_of": dup,

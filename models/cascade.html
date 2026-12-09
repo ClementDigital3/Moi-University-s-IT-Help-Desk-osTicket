@@ -220,8 +220,82 @@ function render(d){
     <div id="res-done"></div>
   </div>`;
 
+
+  /* Stage four: the only stage whose output is an action rather than a label.
+     It is shown even when it declines -- especially then. A gate that withheld
+     a ticket silently would leave the resolver with no idea what the system
+     could not make sense of, which is the whole reason the ticket reached
+     them. */
+  const g = d.gate;
+  let s4 = "";
+  if (g && !g.error) {
+    const bar = g.action === "auto" ? "notice"
+              : g.action === "suggest" ? "warnbar" : "badbar";
+    const title = g.action === "auto" ? "Resolved automatically"
+                : g.action === "suggest" ? "Held for a person to confirm"
+                : "Escalated — no answer pre-filled";
+    /* Percentages at enough precision to differ: a confidence of 0.9614
+       against a threshold of 0.9615 must not both render as "96%", which
+       would read as a contradiction on the one panel whose job is to justify
+       an automated decision. */
+    const pct = v => (100 * v).toFixed(0) + "%";
+    const pair = (a, b) => {
+      for (const dp of [0, 1, 2, 3]) {
+        const x = (100 * a).toFixed(dp), y = (100 * b).toFixed(dp);
+        if (x !== y) return [x + "%", y + "%"];
+      }
+      return [(100 * a).toFixed(4) + "%", (100 * b).toFixed(4) + "%"];
+    };
+    const [gotPct, needPct] = pair(g.confidence, g.threshold);
+    s4 = `<div class="stage">
+      <div class="shead"><span class="num">4</span>
+        <span class="sname">Auto-resolution gate &middot; B4</span>
+        <span class="smodel">${esc(g.model)}</span></div>
+      <div class="${bar}" style="margin:0 0 11px">
+        <b>${title}.</b>
+        Calibrated confidence <b>${gotPct}</b> against a threshold of
+        <b>${needPct}</b>, which is where the error rate among
+        automated tickets is held at or below <b>${pct(g.alpha)}</b> with
+        ${pct(1 - g.delta)} confidence.
+        ${g.action === "auto" ? "" : ` The threshold is ${needPct}
+        rather than ${pct(g.alpha)} because the bound has to hold for this
+        ticket on its own, not merely on average across everything closed.`}
+      </div>
+      ${g.why && g.why.length ? `
+        <div class="psub" style="margin:0 0 6px">What it could not make sense of</div>
+        <table><thead><tr><th>Reason</th>
+          <th style="width:150px">Signal</th>
+          <th style="width:88px">Deviation</th></tr></thead><tbody>
+        ${g.why.map(w => `<tr>
+          <td>${esc(w.says)}</td>
+          <td><span class="tag">${esc(w.feature)}</span></td>
+          <td class="sim weak">${w.z.toFixed(1)}&sigma;</td>
+        </tr>`).join("")}</tbody></table>
+        <div class="hint" style="margin:8px 0 0">Measured against the tickets
+          this gate does resolve alone and gets right, so a reason here means
+          the ticket is unlike those. It locates the ticket; it is not a claim
+          about which signal moved the model.</div>` : ""}
+      ${g.resolution ? `
+        <div class="psub" style="margin:14px 0 6px">${g.action === "auto"
+          ? "The fix that was applied" : "The fix it would have applied"}</div>
+        <div class="res">${esc(g.resolution)}</div>
+        <div class="hint" style="margin:6px 0 0">From
+          <b>${esc(g.from_ticket)}</b>, carried by ${g.backed_by} of the 15
+          closest archived tickets, which between them offer
+          ${g.distinct_answers} different answer${g.distinct_answers === 1 ? "" : "s"}.</div>`
+        : `<div class="hint">The archive holds no precedent close enough to
+             propose anything.</div>`}
+    </div>`;
+  } else if (g && g.error) {
+    s4 = `<div class="stage"><div class="shead"><span class="num">4</span>
+      <span class="sname">Auto-resolution gate &middot; B4</span></div>
+      <div class="warnbar" style="margin:0">The gate did not run
+      (${esc(g.error)}), so nothing is automated and every ticket goes to a
+      person — which is how the system behaved before it existed.</div></div>`;
+  }
+
   LAST = d;
-  out.innerHTML = s1 + s2 + s3;
+  out.innerHTML = s1 + s2 + s3 + s4;
   out.scrollTop = 0;
 }
 

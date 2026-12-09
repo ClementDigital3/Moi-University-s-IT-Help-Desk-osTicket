@@ -227,6 +227,7 @@ button{font:inherit;cursor:pointer;border-radius:var(--r-sm);border:1px solid tr
 .notice{background:var(--good-bg);border:1px solid var(--good-line);color:var(--good-ink);
   border-radius:var(--r);padding:9px 13px;font-size:var(--t-sm)}
 .notice b{color:var(--ink)}
+.badbar{background:var(--bad-bg);border:1px solid var(--bad-line);color:var(--bad-ink);padding:9px 12px;font-size:var(--t-sm);line-height:1.5}
 .warnbar{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);
   border-radius:var(--r-sm);padding:9px 12px;font-size:var(--t-sm);line-height:1.5}
 

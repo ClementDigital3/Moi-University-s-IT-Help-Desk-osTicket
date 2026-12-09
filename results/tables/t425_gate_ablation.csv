@@ -1,0 +1,6 @@
+Features,n,CV ROC-AUC,AURC (held-out),Automated % at alpha=0.05,Selective risk
+Similarity alone,1,0.8008,0.0351,61.5,0.0229
+Model confidence only (B1 + B2),7,0.973,0.0077,84.8,0.0013
+Retrieval evidence only (B3),7,0.9504,0.0069,82.7,0.0079
+Cross-model agreement only,4,0.6572,0.0473,0.0,
+Everything,18,0.9849,0.005,83.0,0.0

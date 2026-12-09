@@ -1,0 +1,4 @@
+Action,Tickets,Share %,Retrieval would have been right %,Human effort each,Why
+Auto-resolve (p >= 0.9615),767,83.0,100.0,0.0,the archive's answer is reliable at the chosen tolerance
+"Suggest, human confirms (similarity >= 0.5)",140,15.2,51.4,0.25,"likely right, but not inside the tolerance for acting alone"
+Escalate to a human,17,1.8,17.6,1.0,the models disagree or the archive has no precedent -- the ticket is not contextualised

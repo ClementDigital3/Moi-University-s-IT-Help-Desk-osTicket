@@ -58,6 +58,29 @@ def main():
 
     print(f"\n  {s['total']} tickets  ·  {s['open']} open  ·  {s['resolved']} resolved"
           f"  ·  {s['duplicate']} duplicate  ·  {s['teams']} teams")
+
+    # How much the machine closed by itself, and how often it was caught being
+    # wrong to. This is the only check on B4's guarantee that uses live tickets
+    # rather than the held-out split, so it belongs on the first screen rather
+    # than behind a flag -- a bound that can only be verified on the data it was
+    # derived from is a claim, not a guarantee.
+    #
+    # The rate is printed with the count it came from, and withheld entirely
+    # until there is something to divide. Early on "1 of 3" is honest and
+    # "33.3%" is not, and an untested system must not display a perfect score.
+    a = db.auto_audit()
+    if a["auto_resolved"]:
+        share = a["auto_resolved"] / s["total"]
+        line = (f"  auto-resolved {a['auto_resolved']} of {s['total']} "
+                f"({share:.1%}) with no human")
+        if a["reopened"]:
+            print(f"{line} — {a['reopened']} reopened, "
+                  f"so {a['observed_error_rate']:.1%} observed error")
+        elif a["auto_resolved"] >= 20:
+            print(f"{line} — none reopened so far")
+        else:
+            print(f"{line} — none reopened, but {a['auto_resolved']} is too "
+                  f"few to read as an error rate")
     if s["reassignment_rate"] is not None:
         live = s["reassignment_rate"]
         direction = ("above" if live > CORPUS_REASSIGNMENT else

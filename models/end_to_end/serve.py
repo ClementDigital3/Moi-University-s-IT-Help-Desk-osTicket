@@ -306,9 +306,23 @@ def intake(payload):
     later correction is visible as a correction rather than silently replacing
     history.
 
-    Nothing is auto-resolved. Chapter Five argues for routing as a ranked
-    suggestion subject to confirmation, and an intake that closed its own
-    tickets would contradict the thesis it is meant to demonstrate.
+    Auto-resolution, and why this no longer contradicts Chapter Five. An
+    earlier version of this function resolved nothing on principle, on the
+    argument that routing should be a ranked suggestion subject to
+    confirmation. That argument was right about what it had: three models that
+    always answer and cannot say how much to trust any particular answer.
+    Automating on the strength of an uncalibrated similarity would have been
+    exactly the overreach the chapter warns against.
+
+    B4 changes the premise rather than the conclusion. It supplies a calibrated
+    per-ticket probability and a threshold chosen so that the error rate among
+    automated tickets is bounded, and it withholds every ticket it cannot place
+    inside that bound. So the chapter's position now applies where it always
+    applied -- to tickets the system cannot vouch for -- and those are exactly
+    the tickets that still reach a person. The three outcomes are recorded
+    distinctly, and a reopened auto-resolution is the machine being caught
+    being wrong: see db.auto_audit(), which is the only check on the bound that
+    uses live tickets.
     """
     from shared import db
 
@@ -348,7 +362,28 @@ def intake(payload):
             category=category, confidence=confidence,
             detail=(f"abstained at {confidence} -- would have said {proposed};"
                     f" sent to the first line instead") if abstained else None)
-    return {"ok": True, "ticket": row, "triage": scored}
+
+    # The gate decides whether a person is needed. A missing or failed gate
+    # leaves the ticket open, which is the safe direction: the cost of not
+    # automating something is a human doing work they might not have had to,
+    # and the cost of automating wrongly is a requester told their problem is
+    # fixed when it is not.
+    g = (scored or {}).get("gate") or {}
+    action = g.get("action") if "error" not in g else None
+    if action == "auto" and g.get("resolution"):
+        row = db.auto_resolve(row["id"], resolution=g["resolution"],
+                              confidence=g.get("confidence"),
+                              from_ticket=g.get("from_ticket"),
+                              detail=g.get("says"))
+    elif action == "suggest" and g.get("resolution"):
+        db.note(row["id"], "suggested_fix", actor="model (B4)",
+                confidence=g.get("confidence"),
+                detail=f"{g.get('says')} | proposed: {g['resolution'][:300]}")
+    elif action == "escalate":
+        db.note(row["id"], "escalated", actor="model (B4)",
+                confidence=g.get("confidence"), detail=g.get("says"))
+    return {"ok": True, "ticket": row, "triage": scored,
+            "action": action, "auto_resolved": action == "auto"}
 
 
 def ticket_action(payload):
@@ -455,9 +490,15 @@ def _lan_address():
 
 def cascade(subject, description):
     """
-    Run Arm B's three models in their dependency order, keeping the hand-offs
-    visible: B1 feeds its category distribution to B2, and its
-    predicted label to B3 as a retrieval filter.
+    Run Arm B's four models in their dependency order, keeping the hand-offs
+    visible: B1 feeds its category distribution to B2 and its predicted label
+    to B3 as a retrieval filter, and B4 reads all three.
+
+    B4 is last because it is the only one whose input is other models' output
+    rather than the ticket. It is also the only one that can fail without
+    costing anything: if its bundle is missing the first three still answer and
+    every ticket simply goes to a person, which is the behaviour of the system
+    before it existed.
     """
     from shared.serving import ticket_frame
     from models.classification.predict import predict as p1
@@ -469,9 +510,26 @@ def cascade(subject, description):
 
     frame = ticket_frame(subject, description)
     category = p1(frame=frame)
-    routing = p2(frame=frame, category=category.pop("proba_vector"))
+    proba = category["proba_vector"]
+    routing = p2(frame=frame, category=proba)
     retrieval = p3(frame=frame, category=category["label"])
-    return {"category": category, "routing": routing, "retrieval": retrieval}
+
+    gate = None
+    try:
+        from models.autoresolve.predict import predict as p4
+        gate = p4(dict(category, proba_vector=proba), routing, retrieval,
+                  subject=subject, description=description)
+        gate.pop("features", None)        # 18 floats nobody reads on screen
+    except SystemExit:
+        pass                              # no gate deployed: everything to a person
+    except Exception as e:
+        gate = {"error": f"{type(e).__name__}: {e}"}
+
+    category.pop("proba_vector", None)    # a numpy array, and not JSON
+    out = {"category": category, "routing": routing, "retrieval": retrieval}
+    if gate is not None:
+        out["gate"] = gate
+    return out
 
 
 def main():

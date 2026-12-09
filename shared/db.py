@@ -197,6 +197,73 @@ def resolve(ticket_id, resolution=None, actor=None):
         con.close()
 
 
+def auto_resolve(ticket_id, resolution=None, confidence=None, from_ticket=None,
+                 detail=None, actor="model (B4)"):
+    """
+    Close a ticket without a person, and make that fact permanently separable.
+
+    Deliberately not resolve() with a different actor string. Two questions
+    have to be answerable later and would be impossible if machine closures
+    and human closures shared one event kind: how much did the system actually
+    automate, and how often was it wrong to. The second is the one that
+    matters, because it is the only check on B4's guarantee that uses live
+    tickets rather than the held-out split -- and a guarantee that can only be
+    verified on the data it was derived from is a claim, not a guarantee.
+
+    `confidence` is B4's calibrated probability and `from_ticket` the archived
+    ticket whose fix was applied, both stored so that a wrong auto-resolution
+    can be traced to the precedent that justified it rather than merely
+    counted.
+    """
+    con = connect()
+    try:
+        con.execute("UPDATE tickets SET status=?, closed_at=?, resolution=? WHERE id=?",
+                    (RESOLVED, _now(), (resolution or "")[:2000] or None, ticket_id))
+        _event(con, ticket_id, "auto_resolved", actor=actor,
+               confidence=confidence,
+               detail=detail or (f"applied the fix from {from_ticket}"
+                                 if from_ticket else None))
+        con.commit()
+        return dict(con.execute("SELECT * FROM tickets WHERE id=?",
+                                (ticket_id,)).fetchone())
+    finally:
+        con.close()
+
+
+def auto_audit():
+    """
+    How the automated tickets actually turned out.
+
+    A reopened auto-resolution is the system having been wrong in production,
+    recorded by the person who had to undo it. That rate is directly
+    comparable with the tolerance B4's threshold was set to, so this is the
+    measurement that either upholds the guarantee in use or exposes it.
+
+    It is reported with the count it is computed from. Early on that count is
+    small and the rate is noise -- "1 of 3" says so and "0.333" does not.
+    """
+    con = connect()
+    try:
+        rows = con.execute(
+            "SELECT t.id, t.ref, t.subject, e.confidence,"
+            "  (SELECT COUNT(*) FROM events r WHERE r.ticket_id = t.id"
+            "     AND r.kind='reopened' AND r.at > e.at) AS undone"
+            " FROM tickets t JOIN events e ON e.ticket_id = t.id"
+            " WHERE e.kind='auto_resolved' ORDER BY e.at DESC").fetchall()
+        n = len(rows)
+        wrong = [dict(r) for r in rows if r["undone"]]
+        return {
+            "auto_resolved": n,
+            "reopened": len(wrong),
+            # None, not 0.0, while there is nothing to divide: an untested
+            # system should not display a perfect error rate.
+            "observed_error_rate": round(len(wrong) / n, 4) if n else None,
+            "reopened_tickets": wrong[:20],
+        }
+    finally:
+        con.close()
+
+
 def mark_duplicate(ticket_id, of_ref_or_id, actor=None):
     """Close a ticket as already-reported, pointing at the original."""
     con = connect()
@@ -336,6 +403,10 @@ def stats():
             "open": one("SELECT COUNT(*) FROM tickets WHERE status IN (?,?)",
                         OPEN, REFERRED),
             "resolved": one("SELECT COUNT(*) FROM tickets WHERE status=?", RESOLVED),
+            # Closed by the machine, and never mixed in with the rest: see
+            # auto_resolve() for why the two cannot share an event kind.
+            "auto_resolved": one("SELECT COUNT(DISTINCT ticket_id) FROM events"
+                                 " WHERE kind='auto_resolved'"),
             "duplicate": one("SELECT COUNT(*) FROM tickets WHERE status=?", DUPLICATE),
             "ever_referred": referred,
             # Directly comparable with the corpus's historical 13.5%, which is

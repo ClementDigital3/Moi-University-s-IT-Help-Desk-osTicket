@@ -117,11 +117,12 @@ def main():
 
     def bundles():
         from shared.paths import RESULTS
-        need = ["end_to_end", "classification", "routing", "recommendation"]
+        need = ["end_to_end", "classification", "routing", "recommendation",
+                "autoresolve"]
         missing = [n for n in need
                    if not os.path.exists(os.path.join(RESULTS, "deploy", n + ".joblib"))]
         assert not missing, "missing bundles: " + ", ".join(missing)
-        return "all four trained models are present"
+        return "all five trained models are present"
     step("trained models on the drive", bundles)
 
     # Checking the files exist is not checking they load, and the difference
@@ -134,7 +135,8 @@ def main():
         import joblib
         from shared.paths import RESULTS
         loaded = []
-        for n in ("end_to_end", "classification", "routing", "recommendation"):
+        for n in ("end_to_end", "classification", "routing", "recommendation",
+                  "autoresolve"):
             joblib.load(os.path.join(RESULTS, "deploy", n + ".joblib"))
             loaded.append(n)
         return f"{len(loaded)} bundles unpickled, Arm A included"
@@ -178,8 +180,31 @@ def main():
         def recommend():
             from models.recommendation.predict import predict as p3
             r = p3(frame=scored["frame"], category=scored["cat"]["label"])
+            scored["rec"] = r
             return f"{len(r.get('resolutions') or [])} past fixes found"
         step("B3 finds past resolutions", recommend)
+
+        # The gate is checked separately and last, because it is the only
+        # component whose output is an ACTION. If it fails on this machine the
+        # prototype still answers -- every ticket just goes to a person -- so
+        # the failure is quiet, and a drive that reported WORKS while silently
+        # having stopped automating anything would misrepresent itself in front
+        # of an examiner. It is also the component most likely to break on a
+        # move between machines: it unpickles a calibrated scikit-learn model.
+        if "rec" in scored and "cat" in scored:
+            def gate():
+                from models.routing.predict import predict as p2
+                from models.autoresolve.predict import predict as p4
+                b2 = p2(frame=scored["frame"],
+                        category=scored["cat"].get("proba_vector"))
+                g = p4(scored["cat"], b2, scored["rec"],
+                       subject="Cannot log into the student portal",
+                       description="Since Monday the portal rejects my password.")
+                assert g["action"] in ("auto", "suggest", "escalate"), g["action"]
+                return (f"{g['action']} at {g['confidence']:.2f} "
+                        f"(threshold {g['threshold']:.2f}, risk bound "
+                        f"{g['alpha']})")
+            step("B4 decides whether a person is needed", gate)
 
     return verdict()
 

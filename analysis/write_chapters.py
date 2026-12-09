@@ -64,6 +64,19 @@ def load_results():
                    ("abstain", "t417_abstention.csv"),
                    ("curve", "t418_learning_curve.csv"),
                    ("rank", "t419_resolution_ranking.csv"),
+                   # Objective Five -- the deferral decision
+                   ("gheads", "t420_gate_heads.csv"),
+                   ("gcal", "t421_gate_calibration.csv"),
+                   ("grc", "t422_risk_coverage.csv"),
+                   ("grisk", "t423_risk_control.csv"),
+                   ("gpol", "t424_policy.csv"),
+                   ("gabl", "t425_gate_ablation.csv"),
+                   ("gbase", "t426_baselines.csv"),
+                   ("gdens", "t427_archive_density.csv"),
+                   ("guns", "t428_unseen_problems.csv"),
+                   ("gstrict", "t429_unseen_strict.csv"),
+                   ("gcmp", "_m4_policy_comparison.csv"),
+                   ("grel", "_m4_reliability.csv"),
                    ("clsA", "t4_armA_cls_perclass.csv"), ("rteA", "t4_armA_route_perclass.csv"),
                    ("clsB", "t4_armB_cls_perclass.csv"), ("rteB", "t4_armB_route_perclass.csv")):
         p = os.path.join(TABLES, f)
@@ -316,7 +329,7 @@ def s41(w, R):
     w.para(
         "This chapter presents the analysis of the ticket data and the results of the "
         "modelling experiments specified in Chapter Three. It is organised around the "
-        f"four specific objectives of the study. Section 4.2 describes the corpus of "
+        f"five specific objectives of the study. Section 4.2 describes the corpus of "
         f"{m['n_clean']:,} tickets that survived data-quality screening. Section 4.3 "
         "reports which textual, contextual and metadata features carry usable signal "
         "(Objective One). Section 4.4 reports the preprocessing outcome and the "
@@ -324,11 +337,14 @@ def s41(w, R):
         "Two). Section 4.5 reports the comparative evaluation of classification and "
         "resolver-routing models (Objective Three), and Section 4.6 the evaluation of "
         "semantic retrieval for historical-resolution recommendation (Objective Four). "
-        "Section 4.7 interprets the findings against the literature reviewed in Chapter "
-        "Two, and Section 4.8 summarises them.")
+        "Section 4.7 reports when a recommended resolution can be applied without a "
+        "human and what proportion of tickets can be resolved automatically within a "
+        "stated error tolerance (Objective Five). Section 4.8 interprets the findings "
+        "against the literature reviewed in Chapter Two, and Section 4.9 summarises "
+        "them.")
     w.para(
         "The comparative evaluation is organised as a two-arm experiment, because the "
-        "research gap identified in Section 2.11 is not only which algorithm classifies "
+        "research gap identified in Section 2.12 is not only which algorithm classifies "
         "best but whether the three help desk decisions are better served together or "
         "separately. Arm A is a single end-to-end model: one lexical representation is "
         "fitted once and a combined classifier stack reads it for every decision. Arm B "
@@ -390,7 +406,7 @@ def s42(w, R):
     w.para(
         "Respondent profile. The questionnaire component specified in Section 3.8.2 "
         "and the document review of Section 3.8.3 are contingent on the institutional "
-        "authorisation described in Section 3.16 and had not been administered at the "
+        "authorisation described in Section 3.17 and had not been administered at the "
         "time of this analysis. Consequently no respondent profile is reported here, "
         "and Research Question One is answered in Section 4.3 from the ticket-data "
         "evidence alone. The practitioner evidence that the questionnaire is designed "
@@ -734,7 +750,7 @@ def s45(w, R):
             "they have in common is the absence of the detail that would route them "
             "elsewhere. A classifier trained to separate teams by what their tickets "
             "say cannot isolate a team defined by what its tickets fail to say. This "
-            "is the same ceiling identified in Section 4.7, seen from the routing "
+            "is the same ceiling identified in Section 4.8, seen from the routing "
             "side, and it is the single clearest limitation of treating routing as "
             "flat multi-class classification.")
 
@@ -843,7 +859,7 @@ def s46(w, R):
 def s47(w, R):
     w.para(
         "This section interprets the findings against the literature reviewed in "
-        "Chapter Two and the conceptual framework of Section 2.10.")
+        "Chapter Two and the conceptual framework of Section 2.11.")
     w.para(
         "On representation and the limits of keyword matching. Section 1.2 identified "
         "the central difficulty of this corpus: users describe the same problem "
@@ -880,7 +896,7 @@ def s47(w, R):
         "directory or timetable data, which materially lowers the engineering cost of "
         "the decision support Section 1.7 anticipates.")
     w.para(
-        "On integration versus specialisation. Section 2.11 identified an integration "
+        "On integration versus specialisation. Section 2.12 identified an integration "
         "gap: classification, routing and recommendation have been studied largely "
         "separately, and the question of whether they should be served by one model or "
         "three has not been settled empirically in this setting. Table 4.8 and Table 4.9 "
@@ -974,7 +990,7 @@ def s47(w, R):
         except Exception:
             pass
         w.para(
-            "This is the finding of Section 4.7 reaching the same conclusion from a "
+            "This is the finding of Section 4.8 reaching the same conclusion from a "
             "different direction. If performance were limited by how much the models "
             "had seen, the curves would still be climbing. They are flat because the "
             "limit is what the tickets contain: a ticket that does not say which system "
@@ -1046,7 +1062,7 @@ def s47(w, R):
         "rather than from caution.")
 
     w.para(
-        "On the conceptual framework. The framework in Section 2.10 posited ticket text "
+        "On the conceptual framework. The framework in Section 2.11 posited ticket text "
         "and context as inputs, representation and modelling as the transformation, and "
         "classification, routing and recommendation as the outputs supporting help desk "
         "decisions. The findings populate that framework with measured quantities and "
@@ -1057,6 +1073,354 @@ def s47(w, R):
         "would automate categorisation, offer retrieval as a resolver aid, and treat "
         "routing as a ranked suggestion subject to human confirmation rather than as an "
         "automatic assignment.")
+
+
+def s47auto(w, R):
+    """
+    Objective Five. Reported in the order the decision is actually built: the
+    model that makes it, whether its numbers mean what they say, the threshold
+    derived from a tolerance, what the resulting policy does, what each part of
+    the evidence contributes, and whether any of it survives a smaller archive.
+    """
+    need = ("grisk", "gpol", "gcal")
+    if any(R.get(k) is None for k in need):
+        w.para(
+            "The automated-resolution experiment had not been run when this document "
+            "was generated. Run `make m4` and regenerate this chapter.")
+        return
+
+    heads, cal, risk = R["gheads"], R["gcal"], R["grisk"]
+    pol, abl, base = R["gpol"], R["gabl"], R["gbase"]
+    rc, cmp_, rel = R["grc"], R["gcmp"], R["grel"]
+    dens, uns, strict = R["gdens"], R["guns"], R["gstrict"]
+
+    ship = risk[np.isclose(risk["Tolerance alpha"], 0.05)].iloc[0]
+    alpha = float(ship["Tolerance alpha"])
+    thr = float(ship["Threshold"])
+    auto_pct = float(ship["Automated %"])
+    realised = float(ship["Selective risk (held-out)"])
+    n_errors = int(ship["Errors"])
+    n_test = int(pol["Tickets"].sum())
+
+    # ---- framing ---------------------------------------------------------
+    w.para(
+        "Objective Five asks when a recommended resolution may be applied to a ticket "
+        "without human intervention. Section 4.6 established that semantic retrieval "
+        f"recommends a correct resolution for {pct(base.loc[base['Baseline or property'].str.startswith('Apply the nearest'), 'Value'].iloc[0]) if base is not None else 'most'} "
+        "of held-out tickets. That figure is an aggregate, and the limitation of an "
+        "aggregate is that it does not say which tickets the remainder are: a system "
+        "permitted to act on every recommendation would issue an incorrect instruction "
+        "to the balance of requesters with no indication of which they were. The "
+        "results below therefore concern a different quantity, defined in Section 3.13 "
+        "-- the error rate among only those tickets the system elects to resolve by "
+        "itself, with every other ticket deferred to a human resolver.")
+    w.para(
+        f"All results in this section are measured on the same {n_test:,} held-out "
+        "tickets used in Sections 4.5 and 4.6. The deferral model was fitted on one "
+        "portion of the training partition and its threshold selected on a second, "
+        "disjoint portion, so the held-out tickets contributed to neither. The "
+        "features supplied for training were generated out of fold, and the absence of "
+        "self-retrieval was verified against archive identity rather than assumed: the "
+        "check compares the index of each retrieved archive entry with the index of the "
+        "query ticket itself, and the evaluation aborts if any query is permitted to "
+        "retrieve its own record.")
+
+    # ---- the model that makes the decision -------------------------------
+    w.para(
+        "Table 4.20 reports the candidate decision models, each scored by "
+        "cross-validated discrimination within the fitting partition alone. "
+        f"{heads.iloc[int(heads['CV ROC-AUC'].astype(float).idxmax())]['Head']} was "
+        "selected. The three candidates are separated by a margin far smaller than the "
+        "differences reported in Section 4.5, which is itself informative: the "
+        "difficulty of this task lies in the features rather than in the choice of "
+        "classifier, and Table 4.25 returns to that point.")
+    w.table(heads, "Table 4.20: Candidate deferral models, selected by "
+                   "cross-validated discrimination on the fitting partition",
+            note="AURC is the area under the risk-coverage curve, where lower is "
+                 "better. ECE is expected calibration error over bins of equal mass.")
+
+    # ---- calibration -----------------------------------------------------
+    gap = (rel["observed"] - rel["predicted"]).abs() if rel is not None else None
+    w.para(
+        "Because the decision model's output is compared against a numerical "
+        "tolerance, it must be interpretable as a probability. Table 4.21 reports "
+        "discrimination and calibration for three scores: the retrieval similarity "
+        "used by the prototype before this component existed, the deferral model's "
+        "uncalibrated score, and its isotonic-calibrated score. Similarity discriminates "
+        f"usefully ({f3(cal.iloc[0]['ROC-AUC'])}) but is badly calibrated "
+        f"({f3(cal.iloc[0]['ECE'])} expected calibration error), which is the material "
+        "objection to using it as though it were a probability: a similarity of 0.70 "
+        "does not mean a seventy per cent chance of being correct, and a threshold "
+        "placed upon it therefore admits an unknown error rate.")
+    if rel is not None:
+        w.para(
+            f"Calibration of the selected model is close over the range that matters. "
+            f"Across {len(rel)} bins of equal mass the mean absolute difference between "
+            f"predicted and observed correctness is {f3(gap.mean())}. That figure "
+            f"should be read with its distribution rather than alone: the discrepancy "
+            f"is concentrated in the lowest-scoring bin, where it reaches "
+            f"{f3(gap.max())}, and does not exceed {f3(gap.iloc[1:].max())} in any "
+            f"bin above it. The region in which the calibration is weakest is "
+            f"the region the admission threshold excludes, so the error it could "
+            f"introduce cannot reach an automated ticket. The concentration of scores "
+            f"near the upper limit is also why calibration error is reported over bins "
+            f"of equal mass: with equal-width bins most bins would be nearly empty and "
+            f"the statistic would be determined by a handful of observations.")
+    w.table(cal, "Table 4.21: Discrimination and calibration of the deferral score "
+                 "against the similarity score it replaces",
+            note="Brier score and expected calibration error are both lower-is-better. "
+                 "Similarity is included because it is the quantity the prototype "
+                 "thresholded before this component was introduced.")
+
+    # ---- risk-coverage ---------------------------------------------------
+    if rc is not None and len(rc):
+        shown = rc.iloc[::max(len(rc) // 8, 1)]
+        if shown.index[-1] != rc.index[-1]:
+            shown = pd.concat([shown, rc.iloc[[-1]]])
+        w.para(
+            "Table 4.22 reports the risk-coverage relationship for both scores: for "
+            "each proportion of tickets automated, the error rate among them. This is "
+            "the standard characterisation of a selective predictor, because it "
+            "separates how much work a policy takes on from how often it is wrong. "
+            "The area under the curve is "
+            f"{f3(cal[cal['Score'].str.contains('isotonic')]['AURC'].iloc[0])} for the "
+            f"deferral model against "
+            f"{f3(cal[cal['Score'].str.contains('Similarity')]['AURC'].iloc[0])} for "
+            "similarity, lower being better. The deferral model's advantage is not "
+            "uniform across the range; it is concentrated at high coverage, which is "
+            "the region a deployment would actually operate in.")
+        w.table(shown, "Table 4.22: Risk-coverage relationship, deferral score "
+                       "against retrieval similarity",
+                note="Shown at intervals across the full curve. Coverage is the "
+                     "proportion of held-out tickets automated; selective risk is the "
+                     "error rate among those tickets alone.")
+
+    # ---- the threshold ---------------------------------------------------
+    w.para(
+        "The admission threshold was not chosen by inspecting these results. Table "
+        "4.23 reports the outcome of the risk-control procedure of Section 3.13 at five "
+        "stated tolerances. For each tolerance, a fixed sequence of candidate "
+        "thresholds was examined from the most to the least conservative on the "
+        "calibration partition, a one-sided Clopper-Pearson upper bound was computed at "
+        "each, and the procedure stopped at the last candidate whose bound remained "
+        "within tolerance. The threshold is therefore a consequence of the tolerance, "
+        "and the tolerance is the only quantity chosen by the researcher.")
+    w.para(
+        f"At the tolerance adopted for deployment, {alpha:g}, the selected threshold "
+        f"is {f3(thr)} and {auto_pct:.1f} per cent of held-out tickets are resolved "
+        f"automatically, with "
+        f"{'no incorrect resolutions' if n_errors == 0 else (str(n_errors) + ' incorrect resolution' + ('' if n_errors == 1 else 's'))}"
+        f" among them, a realized error rate of {f3(realised)}. The realized rate is "
+        f"within tolerance at every tolerance "
+        "tested, which is the behaviour the guarantee predicts but does not by itself "
+        "demonstrate, since a distribution-free bound may hold while being loose. The "
+        "relationship between the two columns is also worth stating plainly: relaxing "
+        f"the tolerance from {risk['Tolerance alpha'].min():g} to "
+        f"{risk['Tolerance alpha'].max():g} buys "
+        f"{risk['Automated %'].max() - risk['Automated %'].min():.1f} percentage points "
+        "of additional automation. The relationship is strongly diminishing, so the "
+        "conservative setting is inexpensive and was adopted for that reason.")
+    w.table(risk, "Table 4.23: Risk-controlled threshold selection at five stated "
+                  "tolerances",
+            note="The threshold is derived on the calibration partition; the automation "
+                 "rate and realized error rate are measured once on the held-out "
+                 "partition. The final column reports whether the realized rate "
+                 "respects the tolerance that produced the threshold.")
+
+    # ---- the per-ticket floor -------------------------------------------
+    if cmp_ is not None:
+        w.para(
+            "Table 4.24 compares four admission policies and isolates a distinction "
+            "that the procedure as stated in the selective-prediction literature does "
+            "not make. The third row reports the threshold obtained when only the "
+            "aggregate bound is enforced. It is arithmetically valid and it automates "
+            f"{cmp_.iloc[2]['Automated %']} per cent of tickets, but the threshold it "
+            "selects is low: a large number of near-certain tickets offsets a smaller "
+            "number of marginal ones within the same average, and tickets whose own "
+            "probability of correctness was well below one half were admitted. Such a "
+            "resolution cannot be defended to the requester who receives it, whatever "
+            "the population average. The shipped policy in the fourth row therefore "
+            "imposes the per-ticket floor specified in Section 3.13, and the comparison "
+            "states its cost: automation falls from "
+            f"{cmp_.iloc[2]['Automated %']} to {cmp_.iloc[3]['Automated %']} per cent, "
+            "and in exchange the tolerance holds for every individual automated ticket "
+            "and not merely for their average.")
+        w.para(
+            "The first row of the same table reports the policy the prototype used "
+            "before this component existed -- a fixed similarity threshold, chosen by "
+            f"inspection -- which automates {cmp_.iloc[0]['Automated %']} per cent with "
+            "no guarantee attached. The second row is included so that the comparison "
+            "is not made against an unnecessarily weak alternative: it reports the best "
+            "similarity threshold available at the same tolerance, selected with "
+            "knowledge of the held-out labels. That policy is not deployable, because "
+            "the labels it requires are precisely what is unavailable at intake, and it "
+            f"is reported at {cmp_.iloc[1]['Automated %']} per cent to establish what "
+            "the similarity channel could achieve under the most favourable assumption "
+            "obtainable. The shipped policy is below it, and the difference is the "
+            "price of the per-ticket guarantee rather than a deficiency of the model.")
+        w.table(cmp_, "Table 4.24: Admission policies compared at the same tolerance",
+                note="The oracle policy in the second row uses the held-out labels to "
+                     "place its threshold and is not deployable; it is reported as an "
+                     "upper bound on what the similarity channel can achieve.")
+
+    # ---- what the policy does -------------------------------------------
+    w.para(
+        "Table 4.25 reports what the three-tier policy of Section 3.13 does to the "
+        "held-out tickets. The column of greatest diagnostic value is the third, which "
+        "reports how often retrieval would in fact have been correct within each tier. "
+        f"Among the tickets the system resolves automatically, retrieval was correct for "
+        f"{pol.iloc[0]['Retrieval would have been right %']} per cent. Among those it "
+        f"escalates with no answer, it would have been correct for only "
+        f"{pol.iloc[2]['Retrieval would have been right %']} per cent. The deferral "
+        "decision is therefore not declining arbitrarily or in proportion to some "
+        "general measure of difficulty: the tickets it refuses are the tickets on which "
+        "the recommendation would have been wrong, which is the property Objective Five "
+        "requires and the property an aggregate accuracy figure cannot exhibit.")
+    w.table(pol, "Table 4.25: The three-tier action policy on the held-out tickets",
+            note="Human effort is expressed per ticket relative to full manual triage, "
+                 "with a confirmation counted as a quarter of the effort of triaging a "
+                 "ticket from the beginning.")
+
+    # ---- ablation --------------------------------------------------------
+    w.para(
+        "Table 4.26 reports an ablation over groups of input features, and corrects an "
+        "expectation held before the experiment was run. Agreement between the upstream "
+        "models was expected to be the decisive signal, on the reasoning that "
+        "independent models concurring is stronger evidence than any one of them being "
+        "confident. It is not. Used alone, agreement discriminates at "
+        f"{f3(abl[abl['Features'].str.contains('agreement')]['CV ROC-AUC'].iloc[0])} and "
+        "supports no automation at all at this tolerance, because no threshold on it "
+        "admits any ticket while satisfying the bound. The selective risk for that row "
+        "is undefined for the same reason: a policy that automates nothing has no error "
+        "rate among automated tickets. Model confidence alone reaches "
+        f"{f3(abl[abl['Features'].str.contains('confidence')]['CV ROC-AUC'].iloc[0])} "
+        "and retrieval evidence alone "
+        f"{f3(abl[abl['Features'].str.contains('Retrieval')]['CV ROC-AUC'].iloc[0])}, "
+        "with the full feature set above either. The explanation consistent with "
+        "Section 4.6 is that the classification model of Arm B is a cosine "
+        "nearest-neighbour model, so its confidence is partly a measure of how densely "
+        "the archive is populated around the ticket -- which is the same property that "
+        "determines whether retrieval will succeed. The finding is reported because it "
+        "was contrary to expectation, and the robustness results below test the "
+        "dependence it implies.")
+    w.table(abl, "Table 4.26: Ablation over groups of input features to the deferral "
+                 "model",
+            note="A blank selective risk indicates a feature group that supports no "
+                 "automation at this tolerance, for which an error rate among "
+                 "automated tickets is undefined.")
+
+    # ---- baselines -------------------------------------------------------
+    w.para(
+        "Table 4.27 states the baselines against which the preceding figures should be "
+        "read, together with two properties of the corpus that bound their "
+        "interpretation. Applying the single most frequent resolution in the archive to "
+        f"every ticket transfers correctly for "
+        f"{pct(base.iloc[0]['Value'])} of them, and a lookup table keyed on the "
+        f"predicted category for {pct(base.iloc[1]['Value'])}. The last two rows are "
+        "the material qualification of this chapter: the corpus contains "
+        f"{int(base.iloc[3]['Value'])} distinct underlying problems with a median of "
+        f"{int(base.iloc[4]['Value'])} archived tickets each, so a new ticket usually "
+        "has many near-paraphrases available to match against. A help desk whose "
+        "archive is sparser, or whose problems are more varied, is a materially "
+        "different setting, and the remainder of this section tests the method under "
+        "exactly that condition.")
+    w.table(base, "Table 4.27: Baselines for resolution transfer, and the archive "
+                  "properties that bound their interpretation")
+
+    # ---- robustness: density --------------------------------------------
+    if dens is not None:
+        w.para(
+            "The deferral model depends on retrieval, and retrieval depends on the "
+            "archive. The experiment reported in Table 4.28 removes that dependence "
+            "progressively: the archive is thinned to a fixed number of tickets per "
+            "underlying problem, chosen at random within each problem rather than by "
+            "position, and the deferral model is refitted and re-thresholded for each "
+            "archive so that it is never credited with knowledge the archive no longer "
+            "supports. Retrieval degrades as expected, from "
+            f"{f3(dens.iloc[-1]['Retrieval transfers (no gate)'])} on the full archive "
+            f"to {f3(dens.iloc[0]['Retrieval transfers (no gate)'])} when a single "
+            f"example of each problem remains, and automation falls with it from "
+            f"{dens.iloc[-1]['Automated %']} to {dens.iloc[0]['Automated %']} per cent. "
+            "The bound holds at every density. This is the result sought: as the "
+            "evidence available to it is withdrawn, the method surrenders coverage "
+            "rather than becoming wrong, and a hundred-and-twenty-fold reduction in the "
+            "archive leaves it still automating about a third of tickets within "
+            "tolerance.")
+        w.para(
+            "One row of Table 4.28 requires comment, because it reads as an anomaly and "
+            "is not one. The second-largest archive automates "
+            f"{dens.iloc[-2]['Automated %']} per cent, slightly above the "
+            f"{dens.iloc[-1]['Automated %']} per cent obtained on the full archive. The "
+            "cause is that the risk-control procedure selected a marginally more "
+            f"permissive threshold there ({f3(dens.iloc[-2]['Threshold'])} against "
+            f"{f3(dens.iloc[-1]['Threshold'])}) and accepted "
+            f"{int(dens.iloc[-2]['Errors'])} errors rather than "
+            f"{int(dens.iloc[-1]['Errors'])}. Both are admissible points within the "
+            "same tolerance, and the difference reflects the discreteness of the "
+            "candidate threshold sequence rather than any gain from a smaller archive. "
+            "The trend across the table, not the ordering of any adjacent pair, is the "
+            "finding.")
+        w.table(dens, "Table 4.28: Automation and realized error as the historical "
+                      "archive is thinned, at tolerance "
+                      f"{alpha:g}",
+                note="The deferral model is refitted and re-thresholded for each "
+                     "archive. Falling automation with the bound intact is the result "
+                     "being sought: it shows coverage being surrendered rather than "
+                     "correctness.")
+
+    # ---- robustness: unseen problems ------------------------------------
+    if uns is not None and strict is not None:
+        w.para(
+            "Thinning the archive reduces how much evidence each problem carries but "
+            "leaves every problem represented. The experiment in Table 4.29 removes "
+            "whole problems instead, so that the affected held-out tickets have no "
+            "precedent of any kind. There is no correct resolution to retrieve for such "
+            "a ticket, and the only defensible behaviour is to decline; the proportion "
+            "withheld is therefore the measure of interest. All such tickets were "
+            "withheld at every removal level.")
+        w.para(
+            "That result was not accepted as it stood, because it admits a circular "
+            "explanation. Removing a problem from the archive leaves the deferral "
+            "model's training data populated with tickets from that same problem, every "
+            "one of them labelled unretrievable, so a model that withholds them at test "
+            "time may be recognising a familiar shape rather than declining on general "
+            "grounds. Table 4.30 reports the non-circular form of the experiment, in "
+            "which the removed problems are hidden from the deferral model's training "
+            "data as well as from the archive. Performance is slightly worse, which "
+            "confirms that the circularity was real and quantifies it: between "
+            f"{strict['Of those, withheld %'].min()} and "
+            f"{strict['Of those, withheld %'].max()} per cent of no-precedent tickets "
+            f"are withheld, with between {int(strict['Of those, wrongly automated'].min())} "
+            f"and {int(strict['Of those, wrongly automated'].max())} automated in error, "
+            "and the bound holds at every level. Table 4.30 rather than Table 4.29 is "
+            "the result that should be cited.")
+        w.table(uns, "Table 4.29: Held-out tickets whose underlying problem is absent "
+                     "from the archive")
+        w.table(strict, "Table 4.30: The non-circular form of Table 4.29, with the "
+                        "removed problems hidden from the deferral model's training "
+                        "data as well as from the archive",
+                note="This is the form of the experiment that should be cited. A "
+                     "problem hidden here is one the system has encountered in no form "
+                     "whatever, which is the honest analogue of a problem a help desk "
+                     "has never seen.")
+
+    # ---- answer to RQ5 ---------------------------------------------------
+    w.para(
+        "Research Question Five asked under what conditions a recommended resolution "
+        "can be applied without human intervention, and what proportion of tickets can "
+        "be resolved automatically while holding the error rate among them within a "
+        "stated tolerance. On this corpus the conditions are expressible as a single "
+        f"calibrated threshold, {f3(thr)}, derived from a stated tolerance of "
+        f"{alpha:g} and subject to a floor ensuring no individual ticket is automated "
+        f"below {1 - alpha:.2f} probability of correctness. Under those conditions "
+        f"{auto_pct:.1f} per cent of held-out tickets were resolved automatically with "
+        f"a realized error rate of {f3(realised)}, the remaining tickets being deferred "
+        "to a human resolver with a suggested resolution attached where a strong "
+        "precedent existed and without one where it did not. The qualification "
+        "established by Tables 4.27 to 4.30 is that the automation rate, though not the "
+        "guarantee, is a function of how densely the archive covers the problems "
+        "arriving at the help desk.")
+    w.note("Note on the data source. " + CAVEAT)
 
 
 def s48(w, R):
@@ -1095,7 +1459,7 @@ def s48(w, R):
 # ==========================================================================
 def s51(w, R):
     w.para(
-        "This chapter summarises the findings of the study against each of its four "
+        "This chapter summarises the findings of the study against each of its five "
         "specific objectives, draws conclusions on the effectiveness of context-aware "
         "machine-learning and NLP approaches for ICT help desk ticket management at Moi "
         "University, and sets out recommendations for practice and for further research.")
@@ -1165,12 +1529,82 @@ def s52(w, R):
         f"that presents a resolver with a short candidate list. Recommendation proved "
         f"the most accurate and the most failure-tolerant of the three decisions.")
 
+    w.para("Objective Five: automated resolution and deferral.", bold=True,
+           space_after=4)
+    risk, pol = R.get("grisk"), R.get("gpol")
+    cal, abl = R.get("gcal"), R.get("gabl")
+    dens, strict = R.get("gdens"), R.get("gstrict")
+    if risk is None or pol is None:
+        w.para(
+            "The automated-resolution experiment had not been run when this document "
+            "was generated.")
+    else:
+        ship = risk[np.isclose(risk["Tolerance alpha"], 0.05)].iloc[0]
+        alpha = float(ship["Tolerance alpha"])
+        n_test = int(pol["Tickets"].sum())
+        w.para(
+            f"The study found that a recommended resolution can be applied without "
+            f"human intervention for the majority of tickets, provided the decision to "
+            f"do so is itself modelled rather than assumed. A separate deferral model, "
+            f"reading the behaviour of the three upstream models rather than the ticket "
+            f"text, was calibrated so that its output is interpretable as a probability "
+            f"of correctness, and its admission threshold was derived from a stated "
+            f"error tolerance by a distribution-free risk-control procedure rather than "
+            f"chosen by inspection. At a tolerance of {alpha:g}, subject to the "
+            f"additional condition that no individual ticket be automated below "
+            f"{1 - alpha:.2f} probability of correctness, "
+            f"{float(ship['Automated %']):.1f} per cent of {n_test:,} held-out tickets "
+            f"were resolved automatically with a realized error rate of "
+            f"{f3(float(ship['Selective risk (held-out)']))}. The realized rate "
+            f"respected the tolerance at every tolerance tested.")
+        w.para(
+            f"Two findings qualify that result and are reported because they bear on "
+            f"whether it would transfer. First, the deferral decision declines "
+            f"selectively rather than in proportion to general difficulty: retrieval "
+            f"would have been correct for "
+            f"{pol.iloc[0]['Retrieval would have been right %']} per cent of the "
+            f"tickets the system automates and for only "
+            f"{pol.iloc[2]['Retrieval would have been right %']} per cent of those it "
+            f"escalates without an answer, which is the property that distinguishes a "
+            f"deferral mechanism from a confidence threshold. Second, the automation "
+            f"rate depends on how densely the historical archive covers the problems "
+            f"arriving at the help desk, while the error guarantee does not: thinning "
+            f"the archive from "
+            f"{int(dens.iloc[-1]['Archived tickets']):,} tickets to "
+            f"{int(dens.iloc[0]['Archived tickets'])} reduced automation from "
+            f"{dens.iloc[-1]['Automated %']} to {dens.iloc[0]['Automated %']} per cent "
+            f"with the bound intact at every density, and tickets whose underlying "
+            f"problem was absent from the archive entirely were withheld in "
+            f"{strict['Of those, withheld %'].min()} to "
+            f"{strict['Of those, withheld %'].max()} per cent of cases. The method "
+            f"surrenders coverage as evidence is withdrawn rather than becoming wrong, "
+            f"which is the behaviour a safety guarantee is required to exhibit."
+            if dens is not None and strict is not None else
+            "The deferral decision declines selectively rather than in proportion to "
+            "general difficulty.")
+        if cal is not None and abl is not None:
+            w.para(
+                f"An expectation held before the experiment was not supported, and is "
+                f"recorded as a finding. Agreement between the upstream models was "
+                f"expected to be the decisive evidence for automation; used alone it "
+                f"discriminates at only "
+                f"{f3(abl[abl['Features'].str.contains('agreement')]['CV ROC-AUC'].iloc[0])} "
+                f"and supports no automation within tolerance, whereas the models' own "
+                f"calibrated confidence reaches "
+                f"{f3(abl[abl['Features'].str.contains('confidence')]['CV ROC-AUC'].iloc[0])}. "
+                f"The study also establishes that the retrieval similarity score used "
+                f"by the prototype before this component existed, while it "
+                f"discriminates usefully, is too poorly calibrated "
+                f"({f3(float(cal.iloc[0]['ECE']))} expected calibration error) to "
+                f"support a threshold with any stated error rate attached to it.")
+
 
 def s53(w, R):
     w.para(
         "The study set out to investigate the effectiveness of context-aware "
-        "machine-learning and NLP approaches for the classification, resolver routing "
-        "and historical-resolution recommendation of ICT help desk tickets at Moi "
+        "machine-learning and NLP approaches for the classification, resolver routing, "
+        "historical-resolution recommendation and automated resolution of ICT help desk "
+        "tickets at Moi "
         "University. It concludes that these approaches are effective enough to support "
         "help desk decision-making, but that their effectiveness is uneven across the "
         "three decisions, and that this unevenness — not the choice of algorithm — is "
@@ -1181,13 +1615,29 @@ def s53(w, R):
         "ranked candidates lets a human discard the irrelevant ones at negligible cost. "
         "Resolver routing is the weakest of the three and simultaneously the one whose "
         "errors are most expensive, since a misrouted ticket consumes the time of the "
-        "wrong team before being reassigned. The study therefore concludes that the "
-        "appropriate artefact for this institution is decision support with a human in "
-        "the loop, not automated triage: categorisation and retrieval can be surfaced "
-        "automatically, while routing should be offered as a ranked suggestion subject "
-        "to confirmation.")
+        "wrong team before being reassigned.")
     w.para(
-        "On the integration question raised in Section 2.11, the study concludes that "
+        "The study therefore concludes that the useful distinction is not between "
+        "decision support and automation as general postures, but between decisions "
+        "for which a guarantee of correctness can be constructed and decisions for "
+        "which it cannot. Resolver routing belongs to the second class. No bound on "
+        "its error rate is offered by this study, it was the weakest of the decisions "
+        "evaluated, and it should accordingly be presented as a ranked suggestion "
+        "subject to human confirmation rather than as an assignment. Resolution "
+        "belongs to the first class. Section 4.7 constructs a tolerance-bounded "
+        "guarantee for the decision to apply an archived resolution, and under that "
+        "guarantee the majority of tickets can be closed with no human involvement at "
+        "all, while every ticket the guarantee does not cover is deferred to a person. "
+        "An earlier formulation of this conclusion, drawn before the deferral "
+        "mechanism of Section 3.13 had been developed, held that automated triage was "
+        "inappropriate for this institution in general. That formulation is superseded "
+        "here, not because the evidence against unguarded automation has weakened -- "
+        "Table 4.24 shows a fixed similarity threshold automating a minority of "
+        "tickets with no stated error rate -- but because a mechanism now exists that "
+        "makes the error rate of what is automated a quantity the institution chooses "
+        "in advance rather than discovers afterwards.")
+    w.para(
+        "On the integration question raised in Section 2.12, the study concludes that "
         "the choice between a single end-to-end model and three dedicated models is not "
         "primarily an accuracy question in this setting. The two arms performed "
         "comparably, and the differences that matter are operational: how the system is "
@@ -1209,7 +1659,7 @@ def s53(w, R):
         "First, and as set out in Section 4.1, the analysis was conducted on a synthetic "
         "corpus built to the field specification of Table 3.1, standing in for the "
         "authorised institutional export pending the data-access approval described in "
-        "Section 3.16. The comparative and methodological conclusions are informative "
+        "Section 3.17. The comparative and methodological conclusions are informative "
         "about model behaviour, but the absolute performance levels are properties of "
         "that corpus and are to be re-estimated on authorised data before any "
         "operational claim is made. Second, the questionnaire and document-review "
@@ -1227,10 +1677,25 @@ def s541(w, R):
         "The following recommendations are directed to Moi University ICT Management "
         "and to the support staff who would use any resulting system.")
     w.bullets([
-        "Deploy decision support rather than automated triage. Surface a predicted "
-        "category and a ranked list of similar resolved tickets to the officer handling "
-        "intake, and leave the assignment decision with a human. The evidence supports "
-        "automating the reading of a ticket, not the committing of it to a team.",
+        "Deploy automated resolution under a stated tolerance, and decision support "
+        "everywhere else. Allow the system to close a ticket by itself only where the "
+        "deferral mechanism of Section 4.7 admits it, which on the evidence of this "
+        "study is the majority of tickets; present a predicted category and a ranked "
+        "list of similar resolved tickets for every other ticket and leave the "
+        "decision with a human. The distinguishing condition is the guarantee, not the "
+        "model's apparent confidence.",
+        "Set the error tolerance as a management decision, not a technical one. The "
+        "tolerance is the only quantity a person chooses: the admission threshold, and "
+        "with it the proportion of tickets automated, follows from it arithmetically. "
+        "Table 4.23 states the available settings, and the relationship is strongly "
+        "diminishing, so a conservative tolerance costs little automation and should "
+        "be the starting point.",
+        "Record and audit reopened automatic resolutions as the live measure of the "
+        "guarantee. The tolerance is a promise about tickets the system closes alone, "
+        "and a requester reopening such a ticket is the only evidence of that promise "
+        "being tested outside the held-out partition. The prototype records this "
+        "already; what is required is that the rate be reviewed against the stated "
+        "tolerance rather than left uninspected.",
         "Present resolver routing as a ranked suggestion with its confidence, not as an "
         "assignment. Routing was the weakest decision in this study and the most costly "
         "to get wrong; showing the top two or three candidate teams preserves most of "
@@ -1268,7 +1733,7 @@ def s542(w, R):
         "and 3.8.3, and triangulate the feature-relevance findings of Section 4.3 "
         "against how support staff describe their own categorisation and routing "
         "practice.",
-        "Evaluate the prototype described in Section 4.7 with ICT support staff. The "
+        "Evaluate the prototype described in Section 4.8 with ICT support staff. The "
         "artefact exists and already records the measures required — override rate, "
         "referral rate and abstention — but it has been exercised only by the "
         "researcher. What is outstanding is the study with resolvers that would turn "
@@ -1285,10 +1750,30 @@ def s542(w, R):
         "reported there is measured on held-out data; whether resolvers find a model "
         "that declines on roughly one ticket in eight more useful than one that always "
         "answers is a question about practice, not about held-out accuracy.",
-        "Investigate abstention and escalation. Because a large share of residual error "
-        "arises from tickets that genuinely lack identifying detail, a model that "
-        "declines to predict and instead requests clarification may be more useful "
-        "operationally than one that always answers.",
+        "Construct a deferral mechanism for the end-to-end arm and compare it with the "
+        "one reported in Section 4.7. The deferral model developed here reads "
+        "stage-wise signals that exist because Arm B separates the decisions, and the "
+        "conclusion that those signals are what make the guarantee possible is "
+        "currently an argument rather than a measurement. Arm A exposes a smaller but "
+        "comparable set -- combined confidence, vote margin, inter-branch disagreement "
+        "and retrieval evidence -- so the comparison is available. A materially lower "
+        "automation rate under the same tolerance would be the strongest available "
+        "evidence for the task-specific architecture; a comparable rate would "
+        "establish that the contribution lies in the deferral mechanism rather than in "
+        "the arrangement of the models beneath it. Either outcome is worth reporting, "
+        "and this study does not settle it.",
+        "Test the deferral mechanism where the archive is sparse and the problem space "
+        "wide. Tables 4.28 to 4.30 withdraw evidence from a corpus containing a modest "
+        "number of underlying problems, which tests density but not diversity. A help "
+        "desk presenting several hundred distinct problems, most of them rare, is a "
+        "materially different setting, and whether the automation rate observed here "
+        "survives it is the principal open question about external validity.",
+        "Examine how the tolerance should be set when the cost of an error is not "
+        "uniform. The procedure used here bounds the probability of an incorrect "
+        "automatic resolution without regard to which resolution it was, whereas "
+        "wrongly advising a password reset and wrongly advising a configuration change "
+        "are not equivalent. A cost-sensitive formulation of the same guarantee is a "
+        "direct and useful extension.",
         "Extend the comparison to fine-tuned rather than frozen transformer encoders, "
         "and to larger institutional corpora, to establish where the additional cost of "
         "contextual representation begins to pay for itself.",
@@ -1365,6 +1850,17 @@ NEW_TABLES = [
     "Table 4.17: Abstention Trade-off for Resolver Routing",
     "Table 4.18: What Corpus Size Buys",
     "Table 4.19: Ranking Distinct Resolutions",
+    "Table 4.20: Candidate Deferral Models",
+    "Table 4.21: Discrimination and Calibration of the Deferral Score",
+    "Table 4.22: Risk-Coverage Relationship",
+    "Table 4.23: Risk-Controlled Threshold Selection",
+    "Table 4.24: Admission Policies Compared",
+    "Table 4.25: The Three-Tier Action Policy",
+    "Table 4.26: Ablation over Deferral Features",
+    "Table 4.27: Baselines for Resolution Transfer",
+    "Table 4.28: Automation as the Archive is Thinned",
+    "Table 4.29: Tickets with No Precedent in the Archive",
+    "Table 4.30: The Non-Circular Unseen-Problem Test",
 ]
 
 NEW_FIGURES = [
@@ -1396,6 +1892,27 @@ def update_front_matter(doc, R):
     ra = R["recA"].iloc[0]
     best_rec = max(float(ra["Top-5"]), float(rb["Top-5"]))
 
+    # The abstract has to carry the study's largest result. Built here rather
+    # than typed so it cannot drift from Table 4.23, and degrading to a neutral
+    # clause if the experiment has not been run.
+    risk, pol = R.get("grisk"), R.get("gpol")
+    if risk is not None and pol is not None:
+        sh = risk[np.isclose(risk["Tolerance alpha"], 0.05)].iloc[0]
+        a = float(sh["Tolerance alpha"])
+        auto_sentence = (
+            f"A deferral model was then developed to decide which tickets a "
+            f"recommended resolution could be applied to without human "
+            f"intervention; with its admission threshold derived from a stated error "
+            f"tolerance of {a:g} by a distribution-free risk-control procedure, and "
+            f"subject to a floor ensuring no individual ticket was automated below "
+            f"{1 - a:.2f} probability of correctness, "
+            f"{float(sh['Automated %']):.1f} per cent of held-out tickets were "
+            f"resolved automatically at a realized error rate of "
+            f"{f3(float(sh['Selective risk (held-out)']))}, every remaining ticket "
+            f"being deferred to a human resolver.")
+    else:
+        auto_sentence = ""
+
     ok = replace_in_para(
         doc,
         "[Chapters Four and Five of this document, comprising data analysis, findings, "
@@ -1411,7 +1928,8 @@ def update_front_matter(doc, R):
             f"reached macro F1 of {f3(max(float(hc['A macro F1']), float(hc['B macro F1'])))}, "
             f"resolver routing {f3(max(float(hr['A macro F1']), float(hr['B macro F1'])))}, "
             f"and semantic retrieval recommended a relevant historical resolution within "
-            f"the top five results for {pct(best_rec)} of held-out queries. The two "
+            f"the top five results for {pct(best_rec)} of held-out queries. "
+            f"{auto_sentence} The two "
             f"approaches performed comparably on accuracy, and differed mainly in "
             f"operational properties — retraining cost, error propagation and "
             f"explainability. Free-text content carried almost all of the usable signal, "
@@ -1426,7 +1944,7 @@ def update_front_matter(doc, R):
     for prefix, new in (
         ("[This chapter will be completed following institutional authorization",
          "This chapter presents the data analysis, findings and interpretation of the "
-         "study in relation to each of the four research objectives, following the "
+         "study in relation to each of the five research objectives, following the "
          "methodology set out in Chapter Three."),
         ("[This chapter will be completed following the data analysis",
          "This chapter presents the summary of findings, conclusions and "
@@ -1459,7 +1977,8 @@ def main():
         ("4.3 Feature Identification", s43), ("4.4 Data Preprocessing", s44),
         ("4.5 Comparative Evaluation", s45),
         ("4.6 Evaluation of Historical-Resolution", s46),
-        ("4.7 Discussion of Findings", s47), ("4.8 Chapter Summary", s48),
+        ("4.7 Automated Resolution", s47auto),
+        ("4.8 Discussion of Findings", s47), ("4.9 Chapter Summary", s48),
         ("5.1 Introduction", s51), ("5.2 Summary of Findings", s52),
         ("5.3 Conclusion", s53), ("5.4.1 Recommendations for Practice", s541),
         ("5.4.2 Recommendations for Further Research", s542),

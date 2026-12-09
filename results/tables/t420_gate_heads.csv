@@ -1,0 +1,4 @@
+Head,CV ROC-AUC,CV AURC,CV Brier,CV ECE
+Logistic regression,0.9842,0.0046,0.0261,0.0051
+Gradient boosting,0.9839,0.0046,0.028,0.0138
+Random forest,0.9849,0.0046,0.026,0.0045

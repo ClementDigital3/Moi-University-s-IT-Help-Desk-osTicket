@@ -1,0 +1,6 @@
+Baseline or property,Value,Means
+Apply the single most common fix in the archive,0.1104,transfer rate -- what ignoring the ticket entirely achieves
+Apply the most common fix in the predicted category,0.3539,transfer rate -- what a category lookup table achieves
+Apply the nearest archived ticket's fix (B3),0.9113,"transfer rate -- retrieval, before any gate"
+Distinct latent problems in the corpus,28.0,the corpus has this many underlying problems in total
+Median archived tickets per latent problem,104.0,so a new ticket usually has many near-paraphrases to match

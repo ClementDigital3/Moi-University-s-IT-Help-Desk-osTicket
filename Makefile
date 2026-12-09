@@ -2,9 +2,11 @@
 # Run `make` on its own to see everything you can do.
 PY := .venv/bin/python
 
-.PHONY: help setup data prep models analysis chapters dashboard demo demo-lan all \
+.PHONY: help setup data prep models analysis thesis chapters dashboard demo demo-lan all \
+	rating-validate rating-sample rating-kappa rating-build \
         learn-status learn-curve \
-        m1 m2 m3 end2end export clean-cache clean-results status tickets seed usb usb-windows
+        m1 m2 m3 m4 m4-export end2end export export-cascade clean-cache \
+        clean-results status tickets seed usb usb-windows
 
 help:
 	@echo ""
@@ -15,7 +17,7 @@ help:
 	@echo "  PIPELINE            (make all runs everything in order)"
 	@echo "    make prep         screening, cleaning, the shared train/test split"
 	@echo "    make models       all four models"
-	@echo "    make analysis     assemble tables, representation test, comparison, figures"
+	@echo "    make analysis     tables, representation, abstention, archive density, figures"
 	@echo "    make chapters     write Chapters Four & Five into docs/"
 	@echo "    make dashboard    build results/dashboard.html"
 	@echo "    make all          prep -> models -> analysis -> chapters -> dashboard"
@@ -25,6 +27,7 @@ help:
 	@echo "    make m1           Arm B  B1 classification (run before m2/m3)"
 	@echo "    make m2           Arm B  B2 routing       (needs m1)"
 	@echo "    make m3           Arm B  B3 recommendation (needs m1)"
+	@echo "    make m4           Arm B  B4 auto-resolution gate (needs m1-m3)"
 	@echo ""
 	@echo "  DEMO"
 	@echo "    make export       persist all four models for serving"
@@ -65,7 +68,25 @@ end2end:   ; $(PY) -m models.end_to_end.run
 m1:        ; $(PY) -m models.classification.run
 m2:        ; $(PY) -m models.routing.run
 m3:        ; $(PY) -m models.recommendation.run
-models:    end2end m1 m2 m3
+
+# B4 reads the DEPLOYED B2 and B3, so it scores tickets with the same models
+# the prototype serves rather than with a second refit that could differ.
+# That makes the three cascade bundles a prerequisite of m4, and m4 a
+# prerequisite of its own export -- which is why these are ordered
+# explicitly here instead of being folded into one target.
+m4:        ; $(PY) -m models.autoresolve.run
+m4-export: ; $(PY) -m models.autoresolve.export
+
+# The relevance-rating instrument (Sec. 3.8.1). Not part of `analysis`: it
+# needs ICT staff, not compute. `rating-validate` is the one step that runs
+# unattended -- it proves the method recovers a partition that is already
+# known, before any staff time is requested.
+rating-validate: ; $(PY) -m tools.relevance_rating validate
+rating-sample:   ; $(PY) -m tools.relevance_rating sample
+rating-kappa:    ; $(PY) -m tools.relevance_rating agreement
+rating-build:    ; $(PY) -m tools.relevance_rating build
+
+models:    end2end m1 m2 m3 export-cascade m4
 
 analysis:
 	$(PY) -m analysis.assemble_tables
@@ -73,6 +94,8 @@ analysis:
 	$(PY) -m analysis.abstention
 	$(PY) -m analysis.learn --curve
 	$(PY) -m analysis.resolution_ranking
+	$(PY) -m analysis.archive_density
+	$(PY) -m analysis.split_protocol
 	$(PY) -m analysis.compare
 	$(PY) -m analysis.figures
 
@@ -94,14 +117,22 @@ usb:
 learn-status: ; $(PY) -m analysis.learn --promote
 learn-curve:  ; $(PY) -m analysis.learn --curve
 
+# write_chapters reads the document update_thesis writes, so the two must
+# run in that order. `make thesis` does both; `make chapters` refreshes the
+# results prose alone, against the structural revision already on disk.
+thesis:    ; $(PY) -m analysis.update_thesis && $(PY) -m analysis.write_chapters
 chapters:  ; $(PY) -m analysis.write_chapters
 dashboard: ; $(PY) -m analysis.build_dashboard
 
-export:
-	$(PY) -m models.end_to_end.export
+# The three bundles B4 needs before it can be evaluated at all.
+export-cascade:
 	$(PY) -m models.classification.export
 	$(PY) -m models.routing.export
 	$(PY) -m models.recommendation.export
+
+export: export-cascade
+	$(PY) -m models.end_to_end.export
+	$(PY) -m models.autoresolve.export
 
 demo-lan: export
 	@echo ""
@@ -128,9 +159,10 @@ status:
 	@printf "  %-34s %s\n" "B1 classification" "$$([ -f results/artifacts/classification.npz ] && echo ok || echo 'MISSING - make m1')"
 	@printf "  %-34s %s\n" "B2 routing"  "$$([ -f results/artifacts/routing.npz ] && echo ok || echo 'MISSING - make m2')"
 	@printf "  %-34s %s\n" "B3 recommendation" "$$([ -f results/artifacts/recommendation.npz ] && echo ok || echo 'MISSING - make m3')"
+	@printf "  %-34s %s\n" "B4 auto-resolution gate" "$$([ -f results/artifacts/autoresolve.npz ] && echo ok || echo 'MISSING - make export-cascade && make m4')"
 	@printf "  %-34s %s\n" "comparison"       "$$([ -f results/tables/t47_head_to_head.csv ] && echo ok || echo 'MISSING - make analysis')"
 	@printf "  %-34s %s\n" "dashboard"        "$$([ -f results/dashboard.html ] && echo ok || echo 'MISSING - make dashboard')"
-	@printf "  %-34s %s\n" "serving bundles"  "$$([ -f results/deploy/end_to_end.joblib ] && [ -f results/deploy/classification.joblib ] && [ -f results/deploy/routing.joblib ] && [ -f results/deploy/recommendation.joblib ] && echo 'ok (all four)' || echo 'MISSING - make export')"
+	@printf "  %-34s %s\n" "serving bundles"  "$$([ -f results/deploy/end_to_end.joblib ] && [ -f results/deploy/classification.joblib ] && [ -f results/deploy/routing.joblib ] && [ -f results/deploy/recommendation.joblib ] && [ -f results/deploy/autoresolve.joblib ] && echo 'ok (all five)' || echo 'MISSING - make export')"
 	@printf "  %-34s %s\n" "navigation"       "$$($(PY) -m tools.check_nav >/dev/null 2>&1 && echo ok || echo 'DRIFTED - python -m tools.check_nav')"
 	@echo ""
 

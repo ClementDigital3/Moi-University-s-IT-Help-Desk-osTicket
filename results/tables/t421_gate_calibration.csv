@@ -1,0 +1,4 @@
+Score,ROC-AUC,Brier,ECE,AURC
+Similarity alone (the current rule's score),0.8771,0.1069,0.2003,0.0182
+"Gate, uncalibrated (Random forest)",0.9899,0.0241,0.0069,0.0051
+"Gate, isotonic-calibrated (Random forest)",0.9903,0.0242,0.0077,0.005

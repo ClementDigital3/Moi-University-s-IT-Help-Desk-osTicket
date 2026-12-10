@@ -47,6 +47,9 @@
 window.Nav = (function(){
   const VIEWS = [
     {group: "Operate"},
+    {href: "/console",        label: "Console"},
+    {href: "/helpdesk",       label: "Help desk"},
+    {href: "/portal",         label: "Support centre"},
     {href: "/submit",         label: "Submit a ticket"},
     {href: "/tickets",        label: "Queue"},
     {group: "Arm A"},

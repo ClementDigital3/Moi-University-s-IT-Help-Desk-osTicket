@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console — the whole system on one page</title>
+<link rel="stylesheet" href="/static/ui.css">
+<!-- not deferred: the inline page script uses window.Nav and window.Decisions -->
+<script src="/static/ui.js"></script>
+<style>
+  /* =================================================================
+     Page-specific only. Colour, type and spacing come from ui.css, so
+     this page cannot drift away from the other seven.
+
+     What is added here is the one thing the other pages do not have:
+     a spine that shows four models running as one pass, and a decision
+     banner that states the action before any of the evidence for it.
+     ================================================================= */
+
+  /* ---- the spine ------------------------------------------------- */
+  .flow{position:relative;padding-left:46px}
+  .flow::before{content:"";position:absolute;left:15px;top:14px;bottom:14px;
+    width:2px;background:var(--line);border-radius:2px}
+  .flow .lit{position:absolute;left:15px;top:14px;width:2px;border-radius:2px;
+    background:var(--accent);height:0;transition:height .5s cubic-bezier(.4,0,.2,1)}
+  @media (prefers-reduced-motion:reduce){.flow .lit{transition:none}}
+
+  .stage{position:relative;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-lg);padding:var(--s3) var(--s4);box-shadow:var(--shadow)}
+  .stage + .stage{margin-top:var(--s4)}
+  .stage .pin{position:absolute;left:-46px;top:14px;width:32px;height:32px;
+    border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:var(--t-sm);font-weight:720;background:var(--surface-2);
+    color:var(--ink-3);border:2px solid var(--plane);
+    transition:background .25s ease,color .25s ease}
+  .stage.done .pin{background:var(--accent);color:var(--accent-ink)}
+  .stage.run .pin{background:var(--accent-soft);color:var(--accent-soft-ink)}
+  .stage.fail .pin{background:var(--bad-bg);color:var(--bad-ink)}
+  .stage.idle{border-style:dashed;box-shadow:none;background:transparent}
+  .asks{font-size:var(--t-lg);color:var(--ink-3);font-weight:600;line-height:1.35}
+
+  .shead{display:flex;align-items:baseline;gap:var(--s3);margin-bottom:var(--s2);
+    flex-wrap:wrap}
+  .sname{font-size:var(--t-xs);text-transform:uppercase;letter-spacing:.08em;
+    color:var(--ink-3);font-weight:720}
+  .smodel{font-size:var(--t-xs);color:var(--ink-3);margin-left:auto;
+    text-align:right;font-variant-numeric:tabular-nums}
+  .answer{font-size:var(--t-xl);font-weight:680;color:var(--ink);line-height:1.25;
+    text-wrap:balance}
+  .feeds{font-size:var(--t-xs);color:var(--good-ink);background:var(--good-bg);
+    border:1px solid var(--good-line);border-radius:6px;padding:2px 8px;
+    display:inline-block;margin-top:var(--s3)}
+
+  /* ---- reveal: skeleton is visible first, content replaces it ----- */
+  .stage .body{opacity:1}
+  .stage.run .body{opacity:.55}
+  .reveal{animation:rise .34s cubic-bezier(.2,.7,.3,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.reveal{animation:none}}
+
+  .sk{background:var(--surface-2);border-radius:6px;height:11px;display:block}
+  .sk.w1{width:52%;height:19px;margin-bottom:10px}
+  .sk.w2{width:84%;margin-bottom:7px}
+  .sk.w3{width:36%}
+  .stage.run .sk{animation:pulse 1.25s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  @media (prefers-reduced-motion:reduce){.stage.run .sk{animation:none}}
+
+  /* ---- the decision banner --------------------------------------- */
+  .verdict{border-radius:var(--r-lg);padding:var(--s4) var(--s5);
+    border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);
+    margin-bottom:var(--s5)}
+  .verdict.auto{background:var(--good-bg);border-color:var(--good-line)}
+  .verdict.suggest{background:var(--warn-bg);border-color:var(--warn-line)}
+  .verdict.escalate{background:var(--bad-bg);border-color:var(--bad-line)}
+  .vtop{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}
+  .vpill{font-size:var(--t-xs);font-weight:760;letter-spacing:.09em;
+    text-transform:uppercase;border-radius:var(--r-pill);padding:4px 12px;
+    background:var(--surface);border:1px solid var(--line)}
+  .verdict.auto .vpill{color:var(--good-ink);border-color:var(--good-line)}
+  .verdict.suggest .vpill{color:var(--warn-ink);border-color:var(--warn-line)}
+  .verdict.escalate .vpill{color:var(--bad-ink);border-color:var(--bad-line)}
+  .vsays{font-size:var(--t-base);color:var(--ink);line-height:1.5;
+    margin-top:var(--s3);max-width:68ch}
+  .vacts{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s4)}
+
+  /* ---- confidence against the certified threshold ----------------- */
+  .gauge{margin-top:var(--s4);padding-top:19px}
+  .gtrack{position:relative;height:10px;border-radius:var(--r-pill);
+    background:var(--surface-2);overflow:visible}
+  .gfill{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-pill);
+    background:var(--accent);width:0;transition:width .6s cubic-bezier(.4,0,.2,1)}
+  .verdict.auto .gfill{background:var(--good)}
+  .verdict.suggest .gfill{background:var(--warn)}
+  .verdict.escalate .gfill{background:var(--bad)}
+  @media (prefers-reduced-motion:reduce){.gfill{transition:none}}
+  .gmark{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink);
+    border-radius:2px}
+  /* The caption rides its own marker. Centred beneath the track it would read
+     as the midpoint, which at a threshold of 96% is wrong by half the bar. */
+  .gmarklab{position:absolute;top:-21px;font-size:11px;font-weight:650;
+    color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .gscale{display:flex;justify-content:space-between;margin-top:6px;
+    font-size:var(--t-xs);color:var(--ink-3);font-variant-numeric:tabular-nums}
+  .gnote{font-size:var(--t-sm);color:var(--ink-2);margin-top:var(--s2);
+    font-variant-numeric:tabular-nums}
+
+  /* ---- held-back reasons ------------------------------------------ */
+  .why{margin-top:var(--s3);padding-left:0;list-style:none;display:grid;gap:6px}
+  .why li{font-size:var(--t-sm);color:var(--ink-2);display:flex;gap:var(--s2);
+    align-items:baseline}
+  .why li::before{content:"";width:6px;height:6px;border-radius:50%;flex:none;
+    background:var(--ink-3);transform:translateY(-1px)}
+
+  /* ---- readiness --------------------------------------------------- */
+  .ready{display:grid;gap:7px;margin-top:var(--s2)}
+  .rline{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-sm);
+    color:var(--ink-2)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--line-2);flex:none}
+  .dot.on{background:var(--good)}
+  .dot.err{background:var(--bad)}
+  .dot.wait{background:var(--warn);animation:blink 1.1s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+  @media (prefers-reduced-motion:reduce){.dot.wait{animation:none}}
+  .rtime{margin-left:auto;font-size:var(--t-xs);color:var(--ink-3);
+    font-variant-numeric:tabular-nums}
+
+  /* ---- the footer -------------------------------------------------
+     A footer that only disclaims is a dead end. This one says what else
+     exists and why you would open it, because the eight views answer
+     different questions and the labels alone do not say which. The
+     provenance line stays, underneath, where it belongs. */
+  .fnav{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));
+    gap:var(--s4) var(--s5);margin-bottom:var(--s4)}
+  .fcol h3{margin:0 0 var(--s2);font-size:10.5px;text-transform:uppercase;
+    letter-spacing:.095em;font-weight:750;color:var(--ink-3)}
+  .fcol ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+  .fcol a{color:var(--ink-2);text-decoration:none;font-size:var(--t-sm);
+    font-weight:620;border-radius:6px;display:block}
+  .fcol a:hover{color:var(--accent-soft-ink);text-decoration:underline}
+  .fcol a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .fcol em{display:block;font-style:normal;font-weight:400;color:var(--ink-3);
+    font-size:11.4px;line-height:1.45;margin-top:1px}
+  .fcol .self{color:var(--ink);font-weight:700}
+  .fcol .self::after{content:" \00b7 you are here";font-weight:400;
+    color:var(--ink-3)}
+  .fprov{border-top:1px solid var(--line);padding-top:var(--s3);
+    display:flex;gap:var(--s5);flex-wrap:wrap;align-items:baseline}
+  .fprov p{margin:0;max-width:66ch}
+  .fthesis{white-space:nowrap}
+  .fthesis b{color:var(--ink-2);font-weight:650}
+
+  /* ---- misc -------------------------------------------------------- */
+  /* ui.css styles the ranked rows themselves (.rrow); only the rule that
+     separates them from the answer above lives here, as it does on /cascade. */
+  .rank{padding-top:var(--s2);border-top:1px dashed var(--line)}
+  .kv{display:flex;gap:var(--s4);flex-wrap:wrap;margin-top:var(--s3)}
+  .kv div{font-size:var(--t-sm);color:var(--ink-3)}
+  .kv b{display:block;font-size:var(--t-lg);color:var(--ink);font-weight:700;
+    font-variant-numeric:tabular-nums}
+  .elapsed{font-variant-numeric:tabular-nums}
+  .recorded{margin-top:var(--s3)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <nav id="nav"></nav>
+    <div class="brand">
+      <h1>Console</h1>
+      <span class="sub">One ticket, all four models, one decision.</span>
+    </div>
+    <button class="btn-ghost" id="themebtn" type="button">Dark</button>
+    <span class="badge">Research prototype &middot; Moi University ICT Directorate</span>
+  </div>
+
+  <main class="cols">
+    <aside class="pane">
+      <div class="card">
+        <h2>Incoming ticket</h2>
+        <form id="f">
+          <label for="subject">Subject</label>
+          <input type="text" id="subject" autocomplete="off"
+                 placeholder="Cannot access elearning portal">
+          <label for="description">Description</label>
+          <textarea id="description"
+                    placeholder="Describe the problem as a user would write it&hellip;"></textarea>
+          <button class="btn" id="go" type="submit">Run the system</button>
+        </form>
+        <div class="hint" id="gonote" style="margin-top:10px"></div>
+        <label style="margin-top:14px">Try an example</label>
+        <div class="chips" id="chips"></div>
+      </div>
+
+      <div class="card">
+        <h2>Models</h2>
+        <div class="ready" id="ready"></div>
+        <div class="hint" style="margin-top:10px">Bundles load once, in the
+          background, when the server starts. A ticket submitted before they
+          finish still works &mdash; it simply waits for the ones it needs.</div>
+      </div>
+
+      <div class="card">
+        <h2>This session</h2>
+        <div class="tally" id="tally"><span class="t">No decisions recorded yet.</span></div>
+        <div class="hint" style="margin-top:10px">What the resolver accepted
+          versus overrode &mdash; the operational measure Section 5.4.2 asks for,
+          rather than classification metrics alone.</div>
+      </div>
+    </aside>
+
+    <section class="pane" id="out"></section>
+  </main>
+
+  <footer class="foot">
+    <nav class="fnav" aria-label="The rest of the prototype">
+      <div class="fcol">
+        <h3>Operate</h3>
+        <ul>
+          <li><a class="self" href="/console">Console</a>
+            <em>A ticket through all four models, and the decision that follows.</em></li>
+          <li><a href="/submit">Submit a ticket</a>
+            <em>The form a user sees. Triaged on the way in.</em></li>
+          <li><a href="/tickets">Queue</a>
+            <em>Where tickets went, and what happened to them after.</em></li>
+        </ul>
+      </div>
+      <div class="fcol">
+        <h3>Arm B, one model at a time</h3>
+        <ul>
+          <li><a href="/classification">B1 Category</a>
+            <em>Its ablation: what each block of context is worth.</em></li>
+          <li><a href="/routing">B2 Routing</a>
+            <em>When it declines to commit, and why that is correct.</em></li>
+          <li><a href="/recommendation">B3 Resolutions</a>
+            <em>The archive searched, and how far a fix transfers.</em></li>
+          <li><a href="/cascade">Cascade</a>
+            <em>The same chain, with each hand-off spelled out.</em></li>
+        </ul>
+      </div>
+      <div class="fcol">
+        <h3>The comparison</h3>
+        <ul>
+          <li><a href="/">Arm A end-to-end</a>
+            <em>One representation, five classifiers voting. Beats Arm B at
+              classification and routing &mdash; and cannot gate.</em></li>
+          <li><a href="/dashboard">Findings</a>
+            <em>Every table behind Chapter Four, including the eleven this
+              page's gate produced.</em></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="fprov">
+      <p>Every number on this page is produced by the deployed bundles at the
+        moment you press the button; nothing is pre-computed. The models were
+        fitted on the training partition only, over a corpus built to the
+        authorised export's field specification pending data-access approval.</p>
+      <span class="fthesis"><b>Objective Five</b> &middot; method in Section 3.13
+        &middot; results in Section 4.7</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $  = s => document.querySelector(s);
+const esc = Decisions.esc;
+const pct = (v, dp) => (v == null ? "—" : (v * 100).toFixed(dp == null ? 1 : dp) + "%");
+
+let LAST = null;          // the full cascade response for the ticket on screen
+let RUNNING = false;
+let READY = null;
+
+Nav.render("/console");
+
+/* ---------------------------------------------------------------------
+   Theme. Stored per browser, matched to ui.css's two palettes.
+   --------------------------------------------------------------------- */
+(function theme(){
+  const btn = $("#themebtn");
+  const saved = (() => { try { return localStorage.getItem("ui-theme"); }
+                         catch (e) { return null; } })();
+  const dark = () => document.documentElement.getAttribute("data-theme") === "dark";
+  function set(t){
+    document.documentElement.setAttribute("data-theme", t);
+    btn.textContent = t === "dark" ? "Light" : "Dark";
+    try { localStorage.setItem("ui-theme", t); } catch (e) {}
+  }
+  set(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  btn.addEventListener("click", () => set(dark() ? "light" : "dark"));
+})();
+
+/* ---------------------------------------------------------------------
+   Readiness.
+
+   The honest version of a loading state: name the five bundles, say which
+   have loaded, and keep the button usable throughout. A ticket submitted
+   while B3 is still loading is not refused -- it waits, and the note under
+   the button says so, which is the difference between a slow page and a
+   page that appears to have died.
+   --------------------------------------------------------------------- */
+const LABELS = {classification: "B1 category", routing: "B2 routing",
+                recommendation: "B3 resolutions", autoresolve: "B4 gate",
+                end_to_end: "Arm A end-to-end"};
+const ORDER = ["classification", "routing", "recommendation", "autoresolve", "end_to_end"];
+const NEEDED = ["classification", "routing", "recommendation", "autoresolve"];
+
+function drawReady(r){
+  READY = r;
+  const host = $("#ready");
+  if (!host) return;
+  host.innerHTML = ORDER.map(k => {
+    const failed = r.failed && r.failed[k];
+    const on = (r.loaded || []).indexOf(k) >= 0;
+    const cls = failed ? "err" : on ? "on" : (r.state === "warming" ? "wait" : "");
+    const note = failed ? "not exported" : on ? "ready" : "loading…";
+    return `<div class="rline"><span class="dot ${cls}"></span>
+      <span>${esc(LABELS[k])}</span><span class="rtime">${esc(note)}</span></div>`;
+  }).join("");
+  if (r.state === "ready")
+    host.insertAdjacentHTML("beforeend",
+      `<div class="rline"><span class="rtime elapsed">all bundles loaded in
+        ${r.seconds}s</span></div>`);
+  else if (r.phase === "first pass")
+    // The five lines above all read "ready" at this point and the page would
+    // look loaded. It is not: the sentence encoder is still coming up inside
+    // the first pass, and a ticket sent now waits behind it.
+    host.insertAdjacentHTML("beforeend",
+      `<div class="rline"><span class="dot wait"></span><span>first pass
+        through the chain</span><span class="rtime">warming</span></div>`);
+  note();
+}
+
+let TICK = null;                  // the counter that runs while a ticket does
+
+function note(){
+  const el = $("#gonote");
+  if (!el) return;
+  if (RUNNING) { el.textContent = "Running…"; return; }
+  if (!READY || READY.state === "ready") { el.textContent = ""; return; }
+  const left = NEEDED.filter(k => (READY.loaded || []).indexOf(k) < 0 &&
+                                  !(READY.failed || {})[k]);
+  // Two different waits, and the second is the longer one. Saying nothing
+  // during it is what makes the button look broken: you press it, and the
+  // answer arrives a minute later with nothing on screen to say why.
+  el.textContent = left.length
+    ? `Still loading ${left.length} of 4 bundles — the first ticket will wait for them.`
+    : `Warming up. A ticket sent now waits for the encoder — about a minute
+       after a restart, then about a second each.`;
+}
+
+async function pollReady(){
+  try {
+    const r = await fetch("/api/ready").then(x => x.json());
+    drawReady(r);
+    if (r.state !== "ready") setTimeout(pollReady, 900);
+  } catch (e) { /* the page works without it */ }
+}
+pollReady();
+
+/* ---------------------------------------------------------------------
+   Examples, from the server, so this page and the others demonstrate the
+   same tickets.
+   --------------------------------------------------------------------- */
+fetch("/api/examples").then(r => r.json()).then(list => {
+  const host = $("#chips");
+  if (!host) return;
+  host.innerHTML = list.map((e, i) =>
+    `<button class="chip" type="button" data-i="${i}">${esc(e.label)}</button>`).join("");
+  host.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-i]");
+    if (!b) return;
+    const e = list[+b.dataset.i];
+    $("#subject").value = e.subject || "";
+    $("#description").value = e.description || "";
+    run();
+  });
+}).catch(() => {});
+
+/* ---------------------------------------------------------------------
+   The run.
+
+   One request. The four stages are not four round trips: B2 needs B1's
+   distribution and B3 needs B1's label, so chaining them from the browser
+   would send the ticket three times and let the three answers disagree
+   about which category it belongs to. The server runs the chain once; the
+   page spends the wait showing which stage is in flight.
+   --------------------------------------------------------------------- */
+const STAGES = [
+  {key: "category",  n: "B1", name: "Ticket classification",
+   asks: "What kind of problem is this?",
+   feeds: "feeds B2's features and filters B3's search"},
+  {key: "routing",   n: "B2", name: "Resolver routing",
+   asks: "Which team should handle it?",
+   feeds: "names the team the gate checks the archive against"},
+  {key: "retrieval", n: "B3", name: "Historical-resolution recommendation",
+   asks: "Has this been resolved before, and how?",
+   feeds: "supplies the candidate fix and the evidence behind it"},
+  {key: "gate",      n: "B4", name: "Auto-resolution gate",
+   asks: "Can that fix be applied without a person?",
+   feeds: ""},
+];
+
+/* The page at rest shows the four questions it is about to answer, rather
+   than one sentence above a column of nothing. The shape of the answer is
+   the same shape as the empty state, so running a ticket fills the page in
+   place instead of replacing it. */
+function idle(){
+  return `<div class="verdict" id="verdict">
+      <div class="vtop"><span class="vpill">Waiting</span>
+        <span class="sname">four models, one pass, about a second</span></div>
+      <div class="vsays">Enter a ticket on the left, or pick an example. Each
+        stage below answers one question and hands its answer to the next; the
+        gate reads all three and decides whether a person is needed at all.</div>
+    </div>
+    <div class="flow">
+      <div class="lit"></div>
+      ${STAGES.map(s => `
+        <section class="stage idle">
+          <span class="pin">${s.n}</span>
+          <div class="shead"><span class="sname">${esc(s.name)}</span></div>
+          <div class="body"><div class="asks">${esc(s.asks)}</div></div>
+        </section>`).join("")}
+    </div>`;
+}
+
+function skeleton(){
+  return `<div class="verdict" id="verdict">
+      <div class="vtop"><span class="vpill">Running</span>
+        <span class="sname">four models, one pass</span></div>
+      <div class="vsays"><span class="sk w2"></span></div>
+    </div>
+    <div class="flow" id="flow">
+      <div class="lit" id="lit"></div>
+      ${STAGES.map((s, i) => `
+        <section class="stage run" id="st-${s.key}">
+          <span class="pin">${s.n}</span>
+          <div class="shead"><span class="sname">${esc(s.name)}</span>
+            <span class="smodel" id="sm-${s.key}"></span></div>
+          <div class="body" id="sb-${s.key}">
+            <span class="sk w1"></span><span class="sk w2"></span><span class="sk w3"></span>
+          </div>
+        </section>`).join("")}
+    </div>`;
+}
+
+async function run(){
+  const subject = $("#subject").value.trim();
+  const description = $("#description").value.trim();
+  if (!subject && !description) { $("#gonote").textContent =
+    "Enter a subject or a description."; return; }
+  if (RUNNING) return;
+
+  RUNNING = true;
+  $("#go").disabled = true;
+  note();
+  // A count that moves. The stage cards are skeletons for the whole wait and
+  // a skeleton holds still, so a slow pass -- the first one after a restart
+  // is a minute -- is indistinguishable from a page that has died. The
+  // seconds ticking over are the difference between waiting and wondering.
+  const started = Date.now();
+  clearInterval(TICK);
+  TICK = setInterval(() => {
+    const n = Math.round((Date.now() - started) / 1000);
+    const el = $("#gonote");
+    if (!el || !RUNNING) return;
+    el.textContent = n < 4 ? "Running…"
+      : (READY && READY.state !== "ready")
+        ? `Running… ${n}s — the encoder is still warming; the next one is about a second.`
+        : `Running… ${n}s`;
+  }, 1000);
+  Decisions.newTicket();                 // a new problem, not the last one again
+  $("#out").innerHTML = skeleton();
+  const t0 = performance.now();
+
+  let d;
+  try {
+    const r = await fetch("/api/cascade", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({subject, description})
+    });
+    d = await r.json();
+  } catch (e) {
+    d = {error: String(e)};
+  }
+  const ms = performance.now() - t0;
+
+  RUNNING = false;
+  clearInterval(TICK);
+  $("#go").disabled = false;
+  note();
+
+  if (!d || d.error) {
+    $("#out").innerHTML = `<div class="card"><div class="err">
+      ${esc((d && d.error) || "The server did not answer.")}</div></div>`;
+    return;
+  }
+  LAST = d;
+  await reveal(d, ms);
+  refreshTally();
+}
+
+/* Stages fill in one after another. The stagger is short and fixed: it
+   makes the chain legible without pretending the models ran at these
+   moments. The real elapsed time is printed, once, at the end. */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const QUICK = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+async function reveal(d, ms){
+  const lit = $("#lit");
+  for (let i = 0; i < STAGES.length; i++) {
+    const s = STAGES[i];
+    if (!QUICK && i) await wait(130);
+    const el = $("#st-" + s.key);
+    const body = $("#sb-" + s.key);
+    const data = d[s.key];
+    if (!el || !body) continue;
+    el.classList.remove("run");
+    if (!data || data.error) {
+      el.classList.add("fail");
+      body.innerHTML = `<div class="warnbar" style="margin:0">${
+        esc((data && data.error) || "This stage did not run.")}</div>`;
+    } else {
+      el.classList.add("done");
+      body.innerHTML = DRAW[s.key](data, d);
+      body.classList.add("reveal");
+      const m = $("#sm-" + s.key);
+      if (m) m.textContent = MODEL[s.key](data);
+      if (s.feeds)
+        body.insertAdjacentHTML("beforeend",
+          `<span class="feeds">↓ ${esc(s.feeds)}</span>`);
+    }
+    if (lit) lit.style.height = ((i + 1) / STAGES.length * 100) + "%";
+  }
+  drawVerdict(d, ms);
+  bindActions();
+}
+
+/* ---------------------------------------------------------------------
+   What each stage shows.
+   --------------------------------------------------------------------- */
+const MODEL = {
+  category:  c => c.model || "",
+  routing:   r => `${r.model || ""}${r.cascaded ? " · given B1's distribution" : ""}`,
+  retrieval: r => `${r.variant || ""}${r.category_filtered
+    ? " · searched within B1's category" : " · searched the whole archive"}`,
+  gate:      g => g.model || "",
+};
+
+function bars(rows, topLabel){
+  return rows.slice(0, 4).map(x => {
+    const top = x.label === topLabel;
+    return `<div class="rrow ${top ? "top" : ""}">
+      <span class="nm">${esc(x.label)}</span>
+      <span class="tr"><i style="width:${(x.score * 100).toFixed(1)}%"></i></span>
+      <span class="sc">${pct(x.score)}</span></div>`;
+  }).join("");
+}
+
+const DRAW = {
+  category(c){
+    return `<div class="answer">${esc(c.label)}</div>
+      <div class="kv">
+        <div><b>${pct(c.confidence)}</b>confidence</div>
+        <div><b>${esc(c.runner_up)}</b>runner-up at ${pct(c.runner_up_confidence)}</div>
+      </div>
+      <div class="rank" style="margin-top:12px">${bars(c.distribution || [], c.label)}</div>`;
+  },
+
+  routing(r){
+    const dest = r.abstain ? r.first_line : r.label;
+    const head = r.abstain
+      ? `<div class="answer">${esc(dest)}</div>
+         <div class="warnbar" style="margin-top:10px">Declined to commit:
+           ${pct(r.confidence)} on ${esc(r.label)} is below the
+           ${pct(r.abstain_below, 0)} it requires, so the ticket goes to first
+           line rather than to a specialist team that may not own it.</div>`
+      : `<div class="answer">${esc(r.label)}</div>
+         <div class="kv"><div><b>${pct(r.confidence)}</b>confidence</div>
+           <div><b>${esc(r.runner_up)}</b>runner-up at ${pct(r.runner_up_confidence)}</div></div>`;
+    return head + `<div class="rank" style="margin-top:12px">${
+      bars(r.ranked || [], r.label)}</div>`;
+  },
+
+  retrieval(r){
+    const groups = r.resolutions || [];
+    if (!groups.length)
+      return `<div class="warnbar" style="margin:0">Nothing in the archive is
+        close enough to offer.</div>`;
+    const dup = r.duplicate_of
+      ? `<div class="notice" style="margin-bottom:10px"><b>Looks like a duplicate</b>
+           of ${esc(r.duplicate_of.ticket_id)} at
+           ${r.duplicate_of.similarity.toFixed(3)} similarity.</div>`
+      : "";
+    return dup + `<div class="answer" style="font-size:var(--t-lg)">${
+        groups.length} distinct fix${groups.length === 1 ? "" : "es"} in the archive
+      </div>${Decisions.fixes(groups, {})}`;
+  },
+
+  gate(g){
+    const act = {auto: "Resolve it automatically",
+                 suggest: "Put it to a person to confirm",
+                 escalate: "Hand it to a person"}[g.action] || g.action;
+    const why = (g.why || []).length
+      ? `<ul class="why">${g.why.map(w =>
+          `<li>${esc(w.says)}</li>`).join("")}</ul>`
+      : "";
+    return `<div class="answer">${esc(act)}</div>
+      <div class="kv">
+        <div><b>${pct(g.confidence, 2)}</b>this ticket</div>
+        <div><b>${pct(g.threshold, 2)}</b>certified threshold</div>
+        <div><b>${pct(g.alpha, 0)}</b>error tolerance α</div>
+        <div><b>${esc(g.backed_by)}</b>archived tickets behind the fix</div>
+      </div>${why}`;
+  },
+};
+
+/* ---------------------------------------------------------------------
+   The verdict, and what the resolver can do about it.
+
+   Stated before the evidence, because that is the order a resolver reads
+   in: what is being proposed, then why. The gauge puts this ticket's
+   calibrated score against the threshold the risk-control procedure
+   certified, so the decision is visible as a position rather than as a
+   claim.
+   --------------------------------------------------------------------- */
+function drawVerdict(d, ms){
+  const host = $("#verdict");
+  if (!host) return;
+  const g = d.gate;
+  const dest = d.routing && (d.routing.abstain ? d.routing.first_line : d.routing.label);
+
+  if (!g || g.error) {
+    host.className = "verdict escalate";
+    host.innerHTML = `<div class="vtop"><span class="vpill">To a person</span>
+        <span class="sname">the gate did not run</span>
+        ${ms ? `<span class="smodel elapsed">${(ms / 1000).toFixed(2)}s</span>` : ""}</div>
+      <div class="vsays">${esc((g && g.error) ||
+        "No gate is deployed, so every ticket goes to a resolver — which is how the system behaved before B4 existed.")}</div>
+      <div class="vacts">
+        <button class="btn" data-act="take">Take it${dest ? " as " + esc(dest) : ""}</button>
+      </div><div id="done"></div>`;
+    return;
+  }
+
+  const label = {auto: "Resolved automatically", suggest: "Held for confirmation",
+                 escalate: "Escalated"}[g.action] || g.action;
+  host.className = "verdict " + g.action;
+
+  const acts = g.action === "auto"
+    ? `<button class="btn" data-act="apply">Apply the fix and close</button>
+       <button class="btn-ghost" data-act="hold">Hold it, I will check</button>`
+    : g.action === "suggest"
+    ? `<button class="btn" data-act="apply">Confirm this fix and close</button>
+       <button class="btn-ghost" data-act="take">Take it${dest ? " as " + esc(dest) : ""}</button>
+       <button class="btn-ghost" data-act="reject">The fix is wrong</button>`
+    : `<button class="btn" data-act="take">Take it${dest ? " as " + esc(dest) : ""}</button>
+       <button class="btn-ghost" data-act="reject">Wrong team</button>`;
+
+  host.innerHTML = `
+    <div class="vtop">
+      <span class="vpill">${esc(label)}</span>
+      <span class="sname">${esc((d.category && d.category.label) || "uncategorised")}
+        → ${esc(dest || "a resolver")}</span>
+      ${ms ? `<span class="smodel elapsed">${(ms / 1000).toFixed(2)}s</span>`
+            : `<span class="smodel">scored on the server for this link</span>`}
+    </div>
+    <div class="vsays">${esc(g.says)}</div>
+    <div class="gauge">
+      <div class="gtrack">
+        <div class="gfill" id="gfill"></div>
+        <div class="gmark" style="left:${(g.threshold * 100).toFixed(2)}%"
+             title="certified threshold"></div>
+        <span class="gmarklab" style="left:${(g.threshold * 100).toFixed(2)}%;transform:translateX(${
+          g.threshold > 0.8 ? "calc(-100% - 5px)" : g.threshold < 0.2 ? "5px" : "-50%"
+        })">threshold ${pct(g.threshold, 2)}</span>
+      </div>
+      <div class="gscale"><span>0%</span><span>100%</span></div>
+      <div class="gnote">This ticket scores ${pct(g.confidence, 2)}. The threshold
+        was not chosen by eye: it is the value a distribution-free risk-control
+        procedure certified at tolerance &alpha;&nbsp;=&nbsp;${g.alpha}, confidence
+        &delta;&nbsp;=&nbsp;${g.delta}.</div>
+    </div>
+    <div class="vacts">${acts}</div>
+    <div id="done"></div>`;
+
+  // Animated after insertion so the bar grows from zero rather than appearing full.
+  requestAnimationFrame(() => {
+    const f = $("#gfill");
+    if (f) f.style.width = (g.confidence * 100).toFixed(2) + "%";
+  });
+}
+
+/* ---------------------------------------------------------------------
+   Recording the outcome. The same four verbs the other pages record, so a
+   decision made here counts the same as one made on /cascade.
+   --------------------------------------------------------------------- */
+function base(){
+  return {
+    arm: "B",
+    subject: $("#subject").value,
+    description: $("#description").value,
+    suggested_category: LAST && LAST.category.label,
+    suggested_team: LAST && LAST.routing.label,
+    confidence_category: LAST && LAST.category.confidence,
+    confidence_team: LAST && LAST.routing.confidence,
+  };
+}
+
+function destination(){
+  const r = LAST && LAST.routing;
+  return r ? (r.abstain ? r.first_line : r.label) : null;
+}
+
+function bindActions(){
+  const host = $("#verdict");
+  if (!host) return;
+  host.addEventListener("click", async ev => {
+    const b = ev.target.closest("[data-act]");
+    if (!b) return;
+    b.disabled = true;
+    const act = b.dataset.act;
+    const g = LAST && LAST.gate;
+    const lead = (LAST && LAST.retrieval && (LAST.retrieval.resolutions || [])[0]) || null;
+    const done = $("#done");
+
+    if (act === "apply") {
+      await Decisions.send({...base(), chosen_team: destination(),
+                            resolution_reused: (g && g.from_ticket) ||
+                                               (lead && lead.ticket_id),
+                            auto: !!(g && g.action === "auto")});
+      if (done) done.innerHTML = `<div class="recorded"><span>&#10003;</span>
+        <span>Closed with the archive's fix from
+        <b>${esc((g && g.from_ticket) || (lead && lead.ticket_id) || "the archive")}</b>.</span></div>`;
+    } else if (act === "hold") {
+      await Decisions.send({...base(), chosen_team: destination(), rejected: true});
+      if (done) done.innerHTML = `<div class="recorded over"><span>&#9998;</span>
+        <span>Automatic resolution <b>overridden</b> &mdash; sent to
+        <b>${esc(destination())}</b> instead. This is the number Section 4.7
+        cares about: how often a resolver disagrees with the gate.</span></div>`;
+    } else if (act === "take") {
+      await Decisions.send({...base(), chosen_team: destination(),
+                            abstained: !!(LAST && LAST.routing.abstain)});
+      if (done) done.innerHTML = Decisions.confirmation(
+        "Assignment", base().suggested_team, destination());
+    } else if (act === "reject") {
+      await Decisions.send({...base(), rejected: true});
+      if (done) done.innerHTML = `<div class="recorded over"><span>&#10007;</span>
+        <span>Recorded as wrong. The ticket stays open for a resolver.</span></div>`;
+    }
+    refreshTally();
+  });
+}
+
+function refreshTally(){
+  Decisions.summary().then(s => {
+    const el = $("#tally");
+    if (el && s) el.innerHTML = Decisions.tally(s);
+  }).catch(() => {});
+}
+refreshTally();
+
+/* ---------------------------------------------------------------------
+   Start-up. A prefilled link (?subject=&description=) is scored on the
+   server and injected, so a demonstration link opens with its answer
+   already on the page instead of flashing a form first.
+   --------------------------------------------------------------------- */
+$("#f").addEventListener("submit", ev => { ev.preventDefault(); run(); });
+
+$("#out").innerHTML = idle();
+
+if (window.__PRELOAD__ && !window.__PRELOAD__.error) {
+  const p = new URLSearchParams(location.search);
+  $("#subject").value = p.get("subject") || "";
+  $("#description").value = p.get("description") || "";
+  LAST = window.__PRELOAD__;
+  $("#out").innerHTML = skeleton();
+  reveal(window.__PRELOAD__, 0);     // reveal() binds the actions itself
+}
+</script>
+</body>
+</html>

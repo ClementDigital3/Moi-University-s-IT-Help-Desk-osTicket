@@ -27,6 +27,7 @@ The bundle is loaded once at startup, so the first prediction is as fast as the
 hundredth. Export it first with models.end_to_end.export.
 """
 import os, json, argparse, webbrowser, base64, hmac, secrets
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -38,6 +39,9 @@ PAGE = os.path.join(HERE, "app.html")
 CASCADE_PAGE = os.path.join(ROOT, "models", "cascade.html")
 TICKETS_PAGE = os.path.join(ROOT, "models", "tickets.html")
 SUBMIT_PAGE = os.path.join(ROOT, "models", "submit.html")
+CONSOLE_PAGE = os.path.join(ROOT, "models", "console.html")
+HELPDESK_PAGE = os.path.join(ROOT, "models", "helpdesk.html")
+PORTAL_PAGE = os.path.join(ROOT, "models", "portal.html")
 MODEL_PAGE = os.path.join(ROOT, "models", "model.html")
 # One stylesheet for every page, so colour, type and spacing cannot drift
 # between them. The dashboard inlines the same file at build time, because it
@@ -200,6 +204,53 @@ class Handler(BaseHTTPRequestHandler):
                     inject += f'window.__PRELOAD__={json.dumps({"error": str(e)})};'
             html = html.replace("</head>", f"<script>{inject}</script></head>", 1)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if path in ("/console", "/console.html"):
+            with open(CONSOLE_PAGE, "r", encoding="utf-8") as f:
+                html = f.read()
+            q = parse_qs(parsed.query)
+            subj = (q.get("subject") or [""])[0]
+            desc = (q.get("description") or [""])[0]
+            if subj or desc:
+                try:
+                    pre = json.dumps(cascade(subj, desc))
+                except Exception as e:
+                    pre = json.dumps({"error": f"{type(e).__name__}: {e}"})
+                html = html.replace(
+                    "</head>", f"<script>window.__PRELOAD__={pre};</script></head>", 1)
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        # The two halves of a help desk, in the osTicket division of labour:
+        # staff work the queue, requesters open and follow their own tickets.
+        #
+        # The queue is handed over inside the page. The server has the
+        # database open and has just read it; making the browser ask again
+        # for the same rows buys nothing and costs a round trip during which
+        # the panel is blank -- and a queue that has not loaded looks exactly
+        # like a queue with nothing in it. /helpdesk?ref=MU-0007 preloads that
+        # one ticket's history too, which is what makes a ticket link worth
+        # pasting to a colleague: it opens on the ticket, not on the queue.
+        if path in ("/helpdesk", "/helpdesk.html"):
+            from shared import db
+            with open(HELPDESK_PAGE, "r", encoding="utf-8") as f:
+                html = f.read()
+            ref = (parse_qs(parsed.query).get("ref") or [""])[0]
+            try:
+                inject = "window.__DESK__=" + json.dumps({
+                    "stats": db.stats(), "routing": db.routing(),
+                    "handoffs": db.handoffs(), "queue": db.queue()}) + ";"
+                if ref:
+                    inject += ("window.__TICKET__="
+                               + json.dumps(db.journey(ref)) + ";")
+            except Exception as e:
+                inject = "window.__DESK__=" + json.dumps({"error": str(e)}) + ";"
+            html = html.replace("</head>", f"<script>{inject}</script></head>", 1)
+            return self._send(200, html.encode("utf-8"),
+                              "text/html; charset=utf-8")
+        if path in ("/portal", "/portal.html"):
+            with open(PORTAL_PAGE, "r", encoding="utf-8") as f:
+                return self._send(200, f.read().encode("utf-8"),
+                                  "text/html; charset=utf-8")
+        if path == "/api/ready":
+            return self._send(200, json.dumps(READY))
         if path == "/api/decisions":
             from shared.decisions import summary
             return self._send(200, json.dumps(summary()))
@@ -287,6 +338,79 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps({"error": str(e)}))
         except Exception as e:                      # keep the demo alive
             self._send(500, json.dumps({"error": f"{type(e).__name__}: {e}"}))
+
+
+
+# ---------------------------------------------------------------------------
+# Warming the bundles.
+#
+# Every predictor loads its bundle on first use and keeps it. That is the right
+# behaviour for a script and the wrong behaviour for a demonstration: the first
+# ticket of the session pays for loading 48 MB of fitted models and the
+# sentence encoder behind B3, which is minutes, not milliseconds, and it is
+# paid in front of whoever is watching.
+#
+# So the bundles are loaded on a background thread as soon as the server
+# starts. Nothing waits for it -- a request arriving mid-warm simply loads what
+# it needs itself, exactly as before -- but by the time anyone has typed a
+# ticket the work is usually done. READY lets a page say which stages can
+# answer immediately rather than appear to hang on the first one that cannot.
+# ---------------------------------------------------------------------------
+READY = {"state": "cold", "phase": "", "loaded": [], "failed": {},
+         "total": 5, "seconds": 0.0, "bundle_seconds": 0.0}
+
+# (key, label, dotted path to its load function). Arm A is included because the
+# end-to-end page is as much a part of the prototype as the cascade, and it is
+# the slowest of the five to load.
+WARM_TARGETS = [
+    ("classification", "B1 category",    "models.classification.predict"),
+    ("routing",        "B2 routing",     "models.routing.predict"),
+    ("recommendation", "B3 resolutions", "models.recommendation.predict"),
+    ("autoresolve",    "B4 gate",        "models.autoresolve.predict"),
+    ("end_to_end",     "Arm A",          "models.end_to_end.predict"),
+]
+
+
+def _warm():
+    import importlib, time
+    t0 = time.time()
+    READY["state"] = "warming"
+    READY["phase"] = "bundles"
+    for key, label, mod in WARM_TARGETS:
+        try:
+            importlib.import_module(mod).load()
+            READY["loaded"].append(key)
+        except SystemExit as e:        # not exported; the page says so politely
+            READY["failed"][key] = str(e).splitlines()[0]
+        except Exception as e:
+            READY["failed"][key] = f"{type(e).__name__}: {e}"
+        READY["seconds"] = round(time.time() - t0, 1)
+    # Loading the bundles is not the whole cost, and on this machine it is
+    # not even most of it: the bundles come up in about a second, and the
+    # first call into the sentence encoder then spends the better part of a
+    # minute building torch's kernels and paging the encoder in. One
+    # throwaway ticket through the whole chain pays for all of it, and
+    # exercises every lazy path the four models have between them.
+    #
+    # The phase is reported separately because the two look identical from
+    # outside and are not: once the bundles are in, every page that lists
+    # them says ready, while a ticket submitted in the next fifty seconds
+    # still queues behind this call. A page that cannot tell the difference
+    # tells the person it is ready and then appears to hang.
+    READY["bundle_seconds"] = round(time.time() - t0, 1)
+    READY["phase"] = "first pass"
+    try:
+        cascade("warm up", "a throwaway ticket, so the first real one is fast")
+    except Exception:
+        pass                          # a cold path staying cold is not fatal
+    READY["seconds"] = round(time.time() - t0, 1)
+    READY["phase"] = ""
+    READY["state"] = "ready"
+
+
+def warm_up():
+    """Start the warm-up. Daemon, so Ctrl+C still stops the server at once."""
+    threading.Thread(target=_warm, name="warm", daemon=True).start()
 
 
 # Used only if the routing bundle somehow omits it; the model normally reports
@@ -586,8 +710,10 @@ def main():
 
     url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}/"
     lan_url = f"http://{_lan_address()}:{args.port}/" if args.host == "0.0.0.0" else None
+    warm_up()                    # load the bundles while the user reads this
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"\n  running at {url}\n")
+    print(f"            console             {url}console")
     print(f"    Arm A   end-to-end          {url}")
     print(f"    Arm B   B1 category         {url}classification")
     print(f"    Arm B   B2 routing          {url}routing")

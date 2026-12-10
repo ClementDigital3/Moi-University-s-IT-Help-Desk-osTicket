@@ -6,19 +6,46 @@ and a few fields. This module is the bridge, and it exists so that bridge is
 written once rather than three times, slightly differently, in three models.
 """
 import os
+import threading
+
 import numpy as np
 import pandas as pd
 
 from .text import build_text
 
 _ENCODERS = {}
+_ENCODER_LOCK = threading.Lock()
 
 
 def sentence_encoder(name):
-    """Load a sentence-transformer once per process and keep it."""
-    if name not in _ENCODERS:
-        from sentence_transformers import SentenceTransformer
-        _ENCODERS[name] = SentenceTransformer(name)
+    """
+    Load a sentence-transformer once per process and keep it.
+
+    Loaded from the local cache first. The plain constructor contacts the
+    Hugging Face Hub to check the repository even when every file is already on
+    disk, and where that connection is slow, filtered or absent it blocks until
+    it times out rather than failing fast -- measured here at nine minutes
+    before the first ticket could be scored, on a machine that needed no
+    download at all. local_files_only skips the check. If the model genuinely
+    is not cached that raises, and the normal path then runs and fetches it,
+    which is the only case where contacting the Hub was ever the right thing to
+    do.
+    """
+    # One loader at a time. The server warms itself in a background thread
+    # while answering requests, so the warm-up and a first real ticket can
+    # reach this line together; unlocked, both see an empty cache and both
+    # build the encoder, which on a machine with little memory to spare
+    # means two copies paging in at once and each taking longer than one
+    # would have. The second caller should wait for the first, not race it.
+    if name in _ENCODERS:
+        return _ENCODERS[name]
+    with _ENCODER_LOCK:
+        if name not in _ENCODERS:
+            from sentence_transformers import SentenceTransformer
+            try:
+                _ENCODERS[name] = SentenceTransformer(name, local_files_only=True)
+            except Exception:
+                _ENCODERS[name] = SentenceTransformer(name)
     return _ENCODERS[name]
 
 

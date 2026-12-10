@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help desk — staff control panel</title>
+<link rel="stylesheet" href="/static/ui.css">
+<script src="/static/ui.js"></script>
+<style>
+  /* =================================================================
+     The staff side of a help desk, laid out the way help desk software
+     lays it out: queues down the left with their counts, a dense table
+     of tickets, and a ticket view that is a metadata grid above a
+     thread. Colour, type and spacing still come from ui.css.
+     ================================================================= */
+  .hd{display:grid;grid-template-columns:206px minmax(0,1fr);gap:var(--s5);
+    align-items:start}
+
+  /* ---- queues ------------------------------------------------------ */
+  .ql h3{margin:0 0 var(--s2);font-size:10.5px;text-transform:uppercase;
+    letter-spacing:.095em;font-weight:750;color:var(--ink-3)}
+  .ql + .ql{margin-top:var(--s5)}
+  .qbtn{display:flex;align-items:center;gap:var(--s2);width:100%;text-align:left;
+    font:inherit;font-size:var(--t-md);font-weight:600;color:var(--ink-2);
+    background:none;border:0;border-radius:var(--r-sm);padding:7px 9px;
+    cursor:pointer;line-height:1.3}
+  .qbtn:hover{background:var(--surface-2);color:var(--ink)}
+  .qbtn[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+  .qbtn .n{margin-left:auto;font-variant-numeric:tabular-nums;font-size:var(--t-sm);
+    font-weight:700;opacity:.85}
+  .qbtn .sw{width:8px;height:8px;border-radius:2px;flex:none}
+
+  /* The queue list stands beside the table only while the table can afford
+     the 206px. Below that it goes above it: a sidebar that costs Status its
+     place on screen is not paying for itself. */
+  @media (max-width:1330px){
+    .hd{grid-template-columns:1fr}
+    .ql{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center}
+    .ql h3{width:100%;margin:0}
+    .qbtn{width:auto}
+    .qbtn .n{margin-left:var(--s1)}
+    .ql + .ql{margin-top:var(--s2)}
+  }
+
+  /* ---- toolbar + table --------------------------------------------- */
+  .tbar{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;
+    margin-bottom:var(--s3)}
+  .tbar input[type="search"]{flex:1;min-width:190px;margin:0}
+  .tbar .count{font-size:var(--t-sm);color:var(--ink-3);
+    font-variant-numeric:tabular-nums;margin-left:auto}
+  .tw{background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-lg);box-shadow:var(--shadow);overflow:hidden}
+  .tw .scroll{overflow-x:auto}
+    /* Fixed column widths, because the content cannot be trusted to settle
+     them: team names here run to four words, and left to itself the table
+     gives them room by pushing Status off the right edge -- where the
+     horizontal scrollbar that would reach it sits at the bottom of a table
+     a screen and a half tall. Status is the column people scan; it stays
+     on screen, and the wide columns wrap instead. */
+table.q{width:100%;min-width:908px;table-layout:fixed;border-collapse:collapse;
+  font-size:var(--t-md)}
+table.q th:nth-child(1),table.q td:nth-child(1){width:84px}
+table.q th:nth-child(2),table.q td:nth-child(2){width:94px}
+table.q th:nth-child(4),table.q td:nth-child(4){width:92px}
+table.q th:nth-child(5),table.q td:nth-child(5){width:124px}
+table.q th:nth-child(6),table.q td:nth-child(6){width:124px}
+table.q th:nth-child(7),table.q td:nth-child(7){width:48px;text-align:right}
+table.q th:nth-child(8),table.q td:nth-child(8){width:94px}
+table.q td:nth-child(5),table.q td:nth-child(6){overflow-wrap:break-word}
+  /* Narrower than this and something has to go. Scrolling sideways is not
+     the answer: the scrollbar that would reach Status sits below a table
+     a screen and a half tall, so the column would be gone in practice while
+     appearing to be there. Columns are dropped in order of how little they
+     are scanned -- hop count, then the predicted category, then who asked
+     -- and Ticket, Subject and Status survive to the narrowest width,
+     because those three are what the queue is read for. */
+  @media (max-width:1430px){
+    table.q{min-width:820px}
+    table.q th:nth-child(7),table.q td:nth-child(7){display:none}
+  }
+  @media (max-width:1330px){
+    table.q{min-width:760px}
+    table.q th:nth-child(5),table.q td:nth-child(5){display:none}
+  }
+  @media (max-width:1150px){
+    table.q{min-width:664px}
+    table.q th:nth-child(4),table.q td:nth-child(4){display:none}
+  }
+  table.q th{position:sticky;top:0;background:var(--surface-2);z-index:1;
+    white-space:nowrap;padding:9px 12px}
+  table.q td{padding:10px 12px;border-bottom:1px solid var(--line);
+    vertical-align:middle}
+  table.q tr:last-child td{border-bottom:0}
+  table.q tbody tr{cursor:pointer}
+  table.q tbody tr:hover td{background:var(--surface-2)}
+  table.q tbody tr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .subj{font-weight:650;color:var(--ink)}
+  .subj small{display:block;font-weight:400;color:var(--ink-3);font-size:11.5px;
+    margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Date over time rather than one long run: on one line the stamp is wider
+     than any sensible column for it, and a column sized to fit it takes the
+     room from the subject, which is the thing being read. */
+  .when{color:var(--ink-3);font-size:var(--t-sm);white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .when small{display:block;font-size:11px;opacity:.85}
+
+  /* ---- status pills ------------------------------------------------- */
+  .pill{display:inline-block;font-size:var(--t-xs);font-weight:700;
+    letter-spacing:.04em;text-transform:uppercase;border-radius:var(--r-pill);
+    padding:3px 9px;white-space:nowrap;border:1px solid transparent}
+  .pill.open{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}
+  .pill.resolved{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}
+  .pill.referred{background:var(--accent-soft);color:var(--accent-soft-ink)}
+  .pill.duplicate{background:var(--surface-2);color:var(--ink-3);border-color:var(--line)}
+  .pill.auto{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}
+
+  /* ---- ticket view --------------------------------------------------- */
+  .thead{display:flex;align-items:flex-start;gap:var(--s3);flex-wrap:wrap;
+    margin-bottom:var(--s4)}
+  .thead h2{margin:0;font-size:var(--t-2xl);font-weight:680;letter-spacing:-.02em;
+    line-height:1.2;text-wrap:balance}
+  .thead .ref{font-family:var(--mono);font-size:var(--t-md);color:var(--ink-3)}
+  .back{font:inherit;font-size:var(--t-sm);font-weight:640;background:none;border:0;
+    color:var(--accent-soft-ink);cursor:pointer;padding:0;margin-bottom:var(--s3)}
+  .back:hover{text-decoration:underline}
+
+  .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:var(--s3) var(--s4);background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow);
+    margin-bottom:var(--s4)}
+  .meta dt{font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;
+    font-weight:750;color:var(--ink-3);margin-bottom:3px}
+  .meta dd{margin:0;font-size:var(--t-md);font-weight:620;color:var(--ink)}
+
+  /* ---- the thread ----------------------------------------------------- */
+  .thread{display:grid;gap:var(--s3);margin-bottom:var(--s4)}
+  .ev{background:var(--surface);border:1px solid var(--border);
+    border-left:3px solid var(--line-2);border-radius:var(--r);
+    padding:var(--s3) var(--s4);box-shadow:var(--shadow)}
+  .ev.model{border-left-color:var(--accent)}
+  .ev.auto_resolved,.ev.resolved{border-left-color:var(--good)}
+  .ev.rejected,.ev.escalated{border-left-color:var(--bad)}
+  .ev.referred,.ev.suggested_fix{border-left-color:var(--warn)}
+  .evhead{display:flex;gap:var(--s2);align-items:baseline;flex-wrap:wrap;
+    margin-bottom:5px}
+  .evkind{font-size:var(--t-xs);text-transform:uppercase;letter-spacing:.07em;
+    font-weight:750;color:var(--ink-2)}
+  .evwho{font-size:var(--t-sm);color:var(--ink-3)}
+  .evwhen{margin-left:auto;font-size:var(--t-xs);color:var(--ink-3);
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  .evbody{font-size:var(--t-md);color:var(--ink-2);line-height:1.55;
+    white-space:pre-wrap}
+  .evmsg{background:var(--surface-2);border-radius:var(--r-sm);
+    padding:var(--s3);margin-top:var(--s2);font-size:var(--t-md);
+    color:var(--ink);line-height:1.55;white-space:pre-wrap}
+
+  .work{background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow)}
+  .work h3{margin:0 0 var(--s3);font-size:var(--t-xs);text-transform:uppercase;
+    letter-spacing:.08em;color:var(--ink-3);font-weight:750}
+  .row{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .row select{margin:0;flex:1;min-width:190px}
+  .work textarea{min-height:92px}
+  .msg{margin-top:var(--s3)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <nav id="nav"></nav>
+    <div class="brand">
+      <h1>Help desk</h1>
+      <span class="sub">The staff side: queues, tickets, and what happened to each.</span>
+    </div>
+    <button class="btn-ghost" id="themebtn" type="button">Dark</button>
+    <span class="badge">Research prototype &middot; Moi University ICT Directorate</span>
+  </div>
+
+  <main>
+    <div class="hd">
+      <aside id="queues"></aside>
+      <section id="work"></section>
+    </div>
+  </main>
+
+  <footer class="foot">
+    Tickets are opened through <a href="/portal">the support centre</a> and
+    triaged on arrival; a ticket the gate could not vouch for arrives here, open,
+    with the model&rsquo;s reasoning already in its thread. Every action taken on
+    this page is written to that thread, so a correction reads as a correction
+    rather than replacing what the model said.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = Decisions.esc;
+Nav.render("/helpdesk");
+
+(function theme(){
+  const btn = $("#themebtn");
+  let saved = null;
+  try { saved = localStorage.getItem("ui-theme"); } catch (e) {}
+  const set = t => {
+    document.documentElement.setAttribute("data-theme", t);
+    btn.textContent = t === "dark" ? "Light" : "Dark";
+    try { localStorage.setItem("ui-theme", t); } catch (e) {}
+  };
+  set(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  btn.addEventListener("click", () => set(
+    document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+})();
+
+let DATA = null;                 // {stats, routing, handoffs, queue}
+let FILTER = {status: "", team: ""};
+let SEARCH = "";
+let TEAMS = [];
+
+const STATUSES = [
+  ["",          "All tickets",  null],
+  ["open",      "Open",         "var(--warn)"],
+  ["referred",  "Referred on",  "var(--accent)"],
+  ["resolved",  "Resolved",     "var(--good)"],
+  ["duplicate", "Duplicates",   "var(--deemph)"],
+];
+
+const when = s => (s || "").replace("T", " ").slice(0, 16);
+
+/* ---------------------------------------------------------------------
+   Loading. One request gives the queue and the per-team totals, so the
+   counts beside each queue are the same numbers the table is filtered
+   from rather than a second query that can disagree with it.
+   --------------------------------------------------------------------- */
+async function load(){
+  // The server has the database open already, so it hands the first queue
+  // over in the page rather than making the browser ask for what the server
+  // just finished reading. Without it the panel is empty for a round trip,
+  // and an empty queue and an unloaded queue look identical to whoever is
+  // reading the screen.
+  if (window.__DESK__ && !window.__DESK__.error) {
+    DATA = window.__DESK__;
+    // Spent once. Every later call to load() follows an action that changed
+    // the queue, and the snapshot the page arrived with predates it: reusing
+    // it would leave the counts reading what was true before the click that
+    // asked for them again.
+    window.__DESK__ = null;
+    drawQueues();
+    route();
+    return;
+  }
+  try {
+    DATA = await fetch("/api/tickets").then(r => r.json());
+  } catch (e) {
+    $("#work").innerHTML = `<div class="err">Could not reach the server.</div>`;
+    return;
+  }
+  drawQueues();
+  route();
+}
+
+function counts(){
+  const q = (DATA && DATA.queue) || [];
+  const by = {"": q.length};
+  for (const t of q) by[t.status] = (by[t.status] || 0) + 1;
+  return by;
+}
+
+function drawQueues(){
+  const c = counts();
+  const teams = (DATA && DATA.routing) || [];
+  TEAMS = teams.map(t => t.team);
+  $("#queues").innerHTML = `
+    <div class="ql">
+      <h3>Queues</h3>
+      ${STATUSES.map(([k, label, colour]) => `
+        <button class="qbtn" data-status="${esc(k)}"
+          aria-current="${FILTER.status === k && !FILTER.team}">
+          ${colour ? `<span class="sw" style="background:${colour}"></span>` : ""}
+          <span>${esc(label)}</span><span class="n">${c[k] || 0}</span>
+        </button>`).join("")}
+    </div>
+    <div class="ql">
+      <h3>Assigned to</h3>
+      ${teams.map(t => `
+        <button class="qbtn" data-team="${esc(t.team)}"
+          aria-current="${FILTER.team === t.team}">
+          <span>${esc(t.team)}</span><span class="n">${t.total}</span>
+        </button>`).join("")}
+    </div>`;
+}
+
+/* ---------------------------------------------------------------------
+   The list.
+   --------------------------------------------------------------------- */
+function rows(){
+  let q = ((DATA && DATA.queue) || []).slice();
+  if (FILTER.status) q = q.filter(t => t.status === FILTER.status);
+  if (FILTER.team)   q = q.filter(t => t.team === FILTER.team);
+  if (SEARCH) {
+    const s = SEARCH.toLowerCase();
+    q = q.filter(t => [t.ref, t.subject, t.description, t.category, t.team]
+      .some(v => (v || "").toLowerCase().includes(s)));
+  }
+  return q;
+}
+
+function drawList(){
+  const q = rows();
+  const title = FILTER.team ? FILTER.team
+    : (STATUSES.find(s => s[0] === FILTER.status) || [,"All tickets"])[1];
+  $("#work").innerHTML = `
+    <div class="tbar">
+      <input type="search" id="q" placeholder="Search ticket number, subject or text"
+             value="${esc(SEARCH)}" aria-label="Search tickets">
+      <span class="count">${q.length} of ${(DATA.queue || []).length} &middot; ${esc(title)}</span>
+    </div>
+    <div class="tw"><div class="scroll">
+      <table class="q">
+        <thead><tr>
+          <th>Ticket</th><th>Created</th><th>Subject</th><th>From</th>
+          <th>Department</th><th>Assigned to</th><th class="num">Hops</th><th>Status</th>
+        </tr></thead>
+        <tbody>${q.length ? q.map(t => `
+          <tr tabindex="0" data-ref="${esc(t.ref)}">
+            <td class="tid">${esc(t.ref)}</td>
+            <td class="when">${esc(when(t.opened_at).slice(0, 10))}<small>${esc(when(t.opened_at).slice(11))}</small></td>
+            <td><span class="subj">${esc(t.subject || "(no subject)")}
+              <small>${esc(t.description || "")}</small></span></td>
+            <td>${esc(t.opened_by || "—")}</td>
+            <td>${esc(t.category || "—")}</td>
+            <td>${esc(t.team || "unassigned")}</td>
+            <td class="num">${t.hops}</td>
+            <td><span class="pill ${esc(t.status)}">${esc(t.status)}</span></td>
+          </tr>`).join("")
+        : `<tr><td colspan="8"><div class="empty">No tickets in this queue.</div></td></tr>`}
+        </tbody>
+      </table>
+    </div></div>`;
+}
+
+/* ---------------------------------------------------------------------
+   One ticket: what it is, and everything that happened to it.
+   --------------------------------------------------------------------- */
+const KIND = {
+  opened: "Opened", suggested: "Model suggestion", suggested_fix: "Fix proposed",
+  auto_resolved: "Resolved automatically", escalated: "Escalated to a person",
+  accepted: "Accepted", rejected: "Rejected", enriched: "Detail added",
+  referred: "Referred on", resolved: "Resolved", reopened: "Reopened",
+  duplicate: "Closed as duplicate", assigned: "Assigned",
+};
+
+async function drawTicket(ref){
+  let d = null;
+  // A ticket opened from a link is already in the page; one opened from the
+  // table is not. The preload is spent once, so coming back to the same
+  // ticket later re-reads it rather than redrawing a stale copy of it.
+  if (window.__TICKET__ && window.__TICKET__.ticket
+      && window.__TICKET__.ticket.ref === ref) {
+    d = window.__TICKET__;
+    window.__TICKET__ = null;
+  }
+  if (!d) {
+    $("#work").innerHTML = `<div class="empty">Loading ${esc(ref)}…</div>`;
+    try { d = await fetch("/api/tickets?ref=" + encodeURIComponent(ref)).then(r => r.json()); }
+    catch (e) { d = {error: String(e)}; }
+  }
+  if (!d || d.error || !d.ticket) {
+    $("#work").innerHTML = `<button class="back" id="back" type="button">&larr; All tickets</button>
+      <div class="err">${esc((d && d.error) || "No such ticket.")}</div>`;
+    return;
+  }
+  const t = d.ticket;
+  const autoClosed = (d.events || []).some(e => e.kind === "auto_resolved");
+
+  $("#work").innerHTML = `
+    <button class="back" id="back" type="button">&larr; All tickets</button>
+    <div class="thead">
+      <div>
+        <div class="ref">${esc(t.ref)}</div>
+        <h2>${esc(t.subject || "(no subject)")}</h2>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:var(--s2);align-items:center">
+        ${autoClosed ? `<span class="pill auto">closed by the gate</span>` : ""}
+        <span class="pill ${esc(t.status)}">${esc(t.status)}</span>
+      </div>
+    </div>
+
+    <dl class="meta">
+      <div><dt>Status</dt><dd>${esc(t.status)}</dd></div>
+      <div><dt>Created</dt><dd>${esc(when(t.opened_at))}</dd></div>
+      <div><dt>Department</dt><dd>${esc(t.category || "—")}</dd></div>
+      <div><dt>Assigned to</dt><dd>${esc(t.team || "unassigned")}</dd></div>
+      <div><dt>From</dt><dd>${esc(t.opened_by || "—")}</dd></div>
+      <div><dt>Referrals</dt><dd>${t.hops}</dd></div>
+      <div><dt>Triaged by</dt><dd>Arm ${esc(t.arm || "—")}</dd></div>
+      <div><dt>Closed</dt><dd>${esc(when(t.closed_at) || "—")}</dd></div>
+    </dl>
+
+    <div class="thread">
+      <div class="ev">
+        <div class="evhead"><span class="evkind">Request</span>
+          <span class="evwho">${esc(t.opened_by || "requester")}</span>
+          <span class="evwhen">${esc(when(t.opened_at))}</span></div>
+        <div class="evmsg">${esc(t.description || "(no description given)")}</div>
+      </div>
+      ${(d.events || []).map(e => {
+        const model = (e.actor || "").startsWith("model");
+        const bits = [];
+        // The opening row carries the same team, category and confidence as
+        // the suggestion that produced them, because the ticket was filed
+        // with what triage said. Printing them twice reads as two findings,
+        // and the first of the two would be credited to the requester, who
+        // knew none of it. The request itself is above; this row is the
+        // timestamp on it.
+        if (e.kind === "opened") return `<div class="ev opened">
+          <div class="evhead">
+            <span class="evkind">${esc(KIND.opened)}</span>
+            <span class="evwho">${esc(e.actor || "")}</span>
+            <span class="evwhen">${esc(when(e.at))}</span>
+          </div>${e.detail ? `<div class="evmsg">${esc(e.detail)}</div>` : ""}
+        </div>`;
+        if (e.from_team || e.to_team)
+          bits.push(`${esc(e.from_team || "intake")} → ${esc(e.to_team || "—")}`);
+        if (e.category) bits.push(esc(e.category));
+        if (e.confidence != null) bits.push(`confidence ${(e.confidence * 100).toFixed(1)}%`);
+        return `<div class="ev ${esc(e.kind)}${model ? " model" : ""}">
+          <div class="evhead">
+            <span class="evkind">${esc(KIND[e.kind] || e.kind)}</span>
+            <span class="evwho">${esc(e.actor || "")}</span>
+            <span class="evwhen">${esc(when(e.at))}</span>
+          </div>
+          ${bits.length ? `<div class="evbody">${bits.join(" · ")}</div>` : ""}
+          ${e.detail ? `<div class="evmsg">${esc(e.detail)}</div>` : ""}
+        </div>`;
+      }).join("")}
+      ${t.resolution ? `<div class="ev resolved">
+        <div class="evhead"><span class="evkind">Resolution on file</span>
+          <span class="evwhen">${esc(when(t.closed_at))}</span></div>
+        <div class="evmsg">${esc(t.resolution)}</div></div>` : ""}
+    </div>
+
+    <div class="work" data-ticket="${esc(t.ref)}">
+      <h3>Work this ticket</h3>
+      ${t.status === "resolved" || t.status === "duplicate" ? `
+        <div class="row">
+          <button class="act" data-do="reopen">Reopen</button>
+          <span class="hint">Reopening a ticket the gate closed is the one check
+            on the bound that uses live tickets, so it is recorded as such.</span>
+        </div>`
+      : `
+        <label for="res">Resolve it, with the resolution for the record</label>
+        <textarea id="res" placeholder="What fixed it…"></textarea>
+        <div class="row" style="margin-bottom:var(--s4)">
+          <button class="act primary" data-do="resolve">Resolve and close</button>
+        </div>
+        <label for="team">Refer it to another team</label>
+        <div class="row">
+          <select id="team">
+            <option value="">Choose a team…</option>
+            ${TEAMS.map(x => `<option${x === t.team ? " disabled" : ""}
+              value="${esc(x)}">${esc(x)}</option>`).join("")}
+          </select>
+          <button class="act" data-do="refer">Refer</button>
+        </div>`}
+      <div class="msg" id="msg"></div>
+    </div>`;
+}
+
+/* ---------------------------------------------------------------------
+   One click handler for the whole work area, and one for the queues.
+
+   Bound once, here, rather than inside the draw functions: #work and
+   #queues survive every redraw -- only their contents are replaced -- so
+   binding during a draw would add a second handler each time the search
+   box was typed into, and a single click would then fire a dozen times.
+   --------------------------------------------------------------------- */
+async function act(b){
+  const ref = b.closest("[data-ticket]").dataset.ticket;
+  b.disabled = true;
+  const body = {ref, action: b.dataset.do, actor: "resolver"};
+  if (b.dataset.do === "resolve") body.resolution = ($("#res") || {}).value || "";
+  if (b.dataset.do === "refer")   body.team = ($("#team") || {}).value || "";
+  let r;
+  try {
+    r = await fetch("/api/ticket", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+      .then(x => x.json());
+  } catch (e) { r = {error: String(e)}; }
+  if (!r || r.error) {
+    const m = $("#msg");
+    if (m) m.innerHTML = `<div class="err">${esc((r && r.error) || "Failed.")}</div>`;
+    b.disabled = false;
+    return;
+  }
+  await load();     // counts, queue and thread all move; load() redraws the
+}                   // ticket through route(), so it is not drawn twice here
+
+$("#queues").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-status],[data-team]");
+  if (!b) return;
+  if (b.dataset.team != null) FILTER = {status: "", team: b.dataset.team};
+  else FILTER = {status: b.dataset.status, team: ""};
+  location.hash = "";
+  drawQueues(); drawList();
+});
+
+$("#work").addEventListener("click", ev => {
+  if (ev.target.closest("#back")) { location.hash = ""; return; }
+  const doer = ev.target.closest("[data-do]");
+  if (doer) { act(doer); return; }
+  const tr = ev.target.closest("tr[data-ref]");
+  if (tr) location.hash = tr.dataset.ref;
+});
+
+$("#work").addEventListener("keydown", ev => {
+  const tr = ev.target.closest && ev.target.closest("tr[data-ref]");
+  if (tr && (ev.key === "Enter" || ev.key === " ")) {
+    ev.preventDefault(); location.hash = tr.dataset.ref;
+  }
+});
+
+// Redrawing the list on each keystroke replaces the input, so the caret is
+// put back where the typist left it.
+$("#work").addEventListener("input", ev => {
+  if (ev.target.id !== "q") return;
+  SEARCH = ev.target.value;
+  const at = ev.target.selectionStart;
+  drawList();
+  const again = $("#q");
+  if (again) { again.focus(); again.setSelectionRange(at, at); }
+});
+
+/* ---------------------------------------------------------------------
+   A ticket number in the address makes a ticket linkable, which is the
+   one thing a help desk URL has to do.
+   --------------------------------------------------------------------- */
+function route(){
+  let ref = decodeURIComponent((location.hash || "").replace(/^#/, "")).trim();
+  if (!ref) ref = (new URLSearchParams(location.search).get("ref") || "").trim();
+  if (ref) drawTicket(ref); else drawList();
+}
+addEventListener("hashchange", route);
+load();
+</script>
+</body>
+</html>

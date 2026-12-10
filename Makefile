@@ -2,7 +2,7 @@
 # Run `make` on its own to see everything you can do.
 PY := .venv/bin/python
 
-.PHONY: help setup data prep models analysis thesis chapters dashboard demo demo-lan all \
+.PHONY: help setup data prep models analysis thesis chapters dashboard demo demo-lan serve all \
 	rating-validate rating-sample rating-kappa rating-build \
         learn-status learn-curve \
         m1 m2 m3 m4 m4-export end2end export export-cascade clean-cache \
@@ -32,6 +32,7 @@ help:
 	@echo "  DEMO"
 	@echo "    make export       persist all four models for serving"
 	@echo "    make demo         serve on this machine only"
+	@echo "    make serve        the same, without re-exporting first"
 	@echo "    make demo-lan     serve on the local network too (projector, phone)"
 	@echo "                        /                Arm A  end-to-end"
 	@echo "                        /classification  Arm B  B1 alone"
@@ -144,6 +145,19 @@ demo-lan: export
 demo: export
 	@echo ""
 	@echo "  /  /classification  /routing  /recommendation  /cascade  /dashboard"
+	@echo ""
+	$(PY) -m models.end_to_end.serve
+
+# The same server, taking the bundles already on disk. `make demo` re-exports
+# first, which is right before a demonstration and wrong when the bundles have
+# not changed and the page is simply wanted again. Leave the terminal open:
+# the server stops when it closes, and the first ticket after a start waits
+# about a minute for the encoder, then every one after is about a second.
+serve:
+	@echo ""
+	@echo "  helpdesk  http://127.0.0.1:8000/helpdesk     (staff)"
+	@echo "  portal    http://127.0.0.1:8000/portal       (requesters)"
+	@echo "  console   http://127.0.0.1:8000/console      (one ticket, all four models)"
 	@echo ""
 	$(PY) -m models.end_to_end.serve
 

@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICT Support Centre — Moi University</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  /* =================================================================
+     The requester's side.
+
+     Deliberately not the staff shell: no model rail, no arms, no
+     confidence figures. A person reporting that their wifi is down is
+     not an audience for a calibrated probability, and showing them one
+     would be the prototype talking about itself. They get a ticket
+     number, a plain answer where the system has one, and somewhere to
+     check back.
+
+     Colour and type still come from ui.css, so the two sides are one
+     product rather than two.
+     ================================================================= */
+  body{background:var(--plane)}
+  .site{min-height:100%;display:flex;flex-direction:column}
+
+  .mast{background:var(--surface);border-bottom:1px solid var(--line)}
+  .mastin{max-width:980px;margin:0 auto;padding:var(--s5) var(--s5) 0;
+    display:flex;align-items:flex-start;gap:var(--s4);flex-wrap:wrap}
+  .mastin h1{font-size:var(--t-2xl);letter-spacing:-.022em}
+  .mastin .sub{margin-top:3px}
+  .who{margin-left:auto;font-size:var(--t-sm);color:var(--ink-3);text-align:right;
+    line-height:1.5}
+
+  /* the tab strip a support centre has across the top */
+  .tabs{max-width:980px;margin:0 auto;padding:var(--s4) var(--s5) 0;
+    display:flex;gap:var(--s1)}
+  .tab{font:inherit;font-size:var(--t-md);font-weight:640;color:var(--ink-2);
+    background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;
+    padding:9px 14px;border-radius:var(--r-sm) var(--r-sm) 0 0;line-height:1.3}
+  .tab:hover{background:var(--surface-2);color:var(--ink)}
+  .tab[aria-selected="true"]{color:var(--accent-soft-ink);
+    border-bottom-color:var(--accent);background:transparent}
+  .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+  main.page{flex:1;max-width:980px;margin:0 auto;width:100%;
+    padding:var(--s6) var(--s5) var(--s7)}
+  .lede{font-size:var(--t-lg);color:var(--ink-2);line-height:1.55;
+    max-width:62ch;margin:0 0 var(--s5)}
+  .two{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:var(--s5);
+    align-items:start}
+  @media (max-width:860px){.two{grid-template-columns:1fr}}
+
+  /* the answer a requester actually wants */
+  .answer{border-radius:var(--r-lg);padding:var(--s5);border:1px solid var(--good-line);
+    background:var(--good-bg);margin-bottom:var(--s4)}
+  .answer.waiting{background:var(--warn-bg);border-color:var(--warn-line)}
+  .answer h2{margin:0 0 var(--s2);font-size:var(--t-xl);font-weight:680;
+    color:var(--ink);letter-spacing:-.018em}
+  .answer .num{font-family:var(--mono);font-size:var(--t-md);color:var(--ink-2);
+    margin-bottom:var(--s3)}
+  .answer .fix{background:var(--surface);border-radius:var(--r);padding:var(--s4);
+    font-size:var(--t-base);line-height:1.6;color:var(--ink);margin-top:var(--s3)}
+  .answer .after{font-size:var(--t-sm);color:var(--ink-2);margin-top:var(--s3);
+    line-height:1.55}
+
+  .steps{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
+  .steps li{display:flex;gap:var(--s3);font-size:var(--t-md);color:var(--ink-2);
+    line-height:1.5}
+  .steps .i{width:24px;height:24px;border-radius:50%;flex:none;display:flex;
+    align-items:center;justify-content:center;background:var(--accent-soft);
+    color:var(--accent-soft-ink);font-weight:720;font-size:var(--t-sm)}
+
+  .tstate{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;
+    margin-bottom:var(--s4)}
+  .pill{display:inline-block;font-size:var(--t-xs);font-weight:700;
+    letter-spacing:.04em;text-transform:uppercase;border-radius:var(--r-pill);
+    padding:3px 9px;border:1px solid transparent;white-space:nowrap}
+  .pill.open{background:var(--warn-bg);color:var(--warn-ink);border-color:var(--warn-line)}
+  .pill.resolved{background:var(--good-bg);color:var(--good-ink);border-color:var(--good-line)}
+  .pill.referred{background:var(--accent-soft);color:var(--accent-soft-ink)}
+  .pill.duplicate{background:var(--surface-2);color:var(--ink-3);border-color:var(--line)}
+
+  /* The ticket's own subject, not a section label. The shared stylesheet
+     sets small uppercase headings inside a card, which is right for the
+     furniture of a page and wrong for a sentence the requester wrote. */
+  .tsubj{font-size:var(--t-xl);font-weight:680;color:var(--ink);
+    letter-spacing:-.016em;line-height:1.3;margin-bottom:var(--s2)}
+
+  .log{display:grid;gap:var(--s2);margin-top:var(--s4)}
+  .logrow{display:flex;gap:var(--s3);align-items:baseline;font-size:var(--t-md);
+    color:var(--ink-2);padding:9px var(--s3);background:var(--surface);
+    border:1px solid var(--border);border-radius:var(--r-sm)}
+  .logrow .t{margin-left:auto;font-size:var(--t-xs);color:var(--ink-3);
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .sfoot{border-top:1px solid var(--line);background:var(--surface)}
+  .sfootin{max-width:980px;margin:0 auto;padding:var(--s5);
+    display:flex;gap:var(--s5);flex-wrap:wrap;align-items:baseline;
+    font-size:var(--t-sm);color:var(--ink-3);line-height:1.6}
+  .sfootin p{margin:0;max-width:60ch}
+  .sfootin a{color:var(--accent-soft-ink);font-weight:620}
+</style>
+</head>
+<body>
+<div class="site">
+  <header class="mast">
+    <div class="mastin">
+      <div>
+        <h1>ICT Support Centre</h1>
+        <div class="sub">Moi University &middot; Directorate of ICT</div>
+      </div>
+      <div class="who">
+        Monday to Friday, 8:00&ndash;17:00<br>
+        Urgent outages: call the ICT desk
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Support centre">
+      <button class="tab" role="tab" data-v="new"    aria-selected="true">Open a new ticket</button>
+      <button class="tab" role="tab" data-v="status" aria-selected="false">Check ticket status</button>
+      <button class="tab" role="tab" data-v="help"   aria-selected="false">Before you write</button>
+    </nav>
+  </header>
+
+  <main class="page" id="page"></main>
+
+  <footer class="sfoot">
+    <div class="sfootin">
+      <p>Tickets opened here are categorised and routed automatically on
+        arrival. Where the answer is one the system has applied before and can
+        stand behind, you get it immediately; otherwise the ticket goes to the
+        team that handles it, with everything you wrote attached.</p>
+      <span>Staff: <a href="/helpdesk">control panel</a></span>
+    </div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when = s => (s || "").replace("T", " ").slice(0, 16);
+
+(function theme(){
+  let saved = null;
+  try { saved = localStorage.getItem("ui-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme",
+    saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+
+const VIEWS = {};
+let VIEW = "new";
+
+/* ---------------------------------------------------------------------
+   Open a ticket.
+   --------------------------------------------------------------------- */
+VIEWS.new = () => `
+  <p class="lede">Tell us what is wrong, in your own words. You do not need to
+    know which team handles it &mdash; that is worked out from what you write.</p>
+  <div class="two">
+    <div>
+      <div class="card">
+        <h2>Your request</h2>
+        <form id="f">
+          <label for="requester">Your name or registration number</label>
+          <input type="text" id="requester" autocomplete="name"
+                 placeholder="e.g. J. Kiprop, or SC/2019/0184">
+          <label for="subject">What is the problem, in one line?</label>
+          <input type="text" id="subject" autocomplete="off"
+                 placeholder="e.g. Cannot log in to the student portal">
+          <label for="description">Describe it</label>
+          <textarea id="description" style="min-height:132px"
+            placeholder="When did it start? What were you doing? What have you already tried?"></textarea>
+          <button class="btn" id="go" type="submit">Submit the ticket</button>
+        </form>
+        <div class="hint" id="note" style="margin-top:10px"></div>
+      </div>
+    </div>
+    <aside>
+      <div class="card">
+        <h2>What happens next</h2>
+        <ol class="steps">
+          <li><span class="i">1</span><span>Your ticket is read and categorised
+            as soon as you submit it.</span></li>
+          <li><span class="i">2</span><span>If this problem has been solved before
+            and the answer is one we can stand behind, you get it straight
+            away.</span></li>
+          <li><span class="i">3</span><span>If not, it goes to the team that
+            handles this kind of problem, and a person takes it from
+            there.</span></li>
+          <li><span class="i">4</span><span>Keep your ticket number. You can
+            check on it at any time.</span></li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+  <div id="result" style="margin-top:var(--s5)"></div>`;
+
+async function submitTicket(ev){
+  ev.preventDefault();
+  const subject = $("#subject").value.trim();
+  const description = $("#description").value.trim();
+  const requester = $("#requester").value.trim();
+  if (!subject && !description) {
+    $("#note").textContent = "Please describe the problem before submitting.";
+    return;
+  }
+  $("#go").disabled = true;
+  $("#note").textContent = "Submitting\u2026";
+  // The ticket is read by four models on the way in, which is about a second
+  // -- except just after the server starts, when it is the better part of a
+  // minute while the encoder loads. Either way the wait is visible, because
+  // a submit button that has gone quiet reads as a submit button that failed.
+  const started = Date.now();
+  const tick = setInterval(() => {
+    const n = Math.round((Date.now() - started) / 1000);
+    if (n >= 4) $("#note").textContent =
+      `Still working (${n}s). The first ticket after the service starts takes`
+      + ` about a minute; after that it is about a second.`;
+  }, 1000);
+  let d;
+  try {
+    d = await fetch("/api/intake", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({subject, description, requester: requester || "requester"})})
+      .then(r => r.json());
+  } catch (e) { d = {error: String(e)}; }
+  clearInterval(tick);
+  $("#go").disabled = false;
+  $("#note").textContent = "";
+
+  if (!d || d.error) {
+    $("#result").innerHTML = `<div class="err">${esc((d && d.error) ||
+      "The ticket could not be submitted. Please try again.")}</div>`;
+    return;
+  }
+  const t = d.ticket, auto = d.auto_resolved;
+  const fix = ((d.triage || {}).gate || {}).resolution;
+  $("#result").innerHTML = `
+    <div class="answer ${auto ? "" : "waiting"}">
+      <div class="num">Ticket ${esc(t.ref)}</div>
+      <h2>${auto ? "This one we could answer straight away"
+                 : "Your ticket is with the " + esc(t.team || "support team")}</h2>
+      ${auto && fix ? `<div class="fix">${esc(fix)}</div>
+        <div class="after">If that does not resolve it, reply to this ticket
+          number and it will be reopened for a person to look at.</div>`
+      : `<div class="after">We have categorised it as
+          <b>${esc(t.category || "a support request")}</b> and sent it to
+          <b>${esc(t.team || "the support team")}</b>. You will be contacted
+          there. Quote <b>${esc(t.ref)}</b> if you need to follow up.</div>`}
+    </div>`;
+  $("#subject").value = ""; $("#description").value = "";
+  $("#result").scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+/* ---------------------------------------------------------------------
+   Check a ticket.
+   --------------------------------------------------------------------- */
+VIEWS.status = () => `
+  <p class="lede">Enter the ticket number you were given when you submitted.</p>
+  <div class="card" style="max-width:520px">
+    <form id="lookup">
+      <label for="ref">Ticket number</label>
+      <input type="text" id="ref" placeholder="MU-0001" autocomplete="off">
+      <button class="btn" type="submit">Check it</button>
+    </form>
+  </div>
+  <div id="found" style="margin-top:var(--s5)"></div>`;
+
+/* The requester sees what happened to their ticket, not how the models
+   felt about it: an event trail with confidences and team scores is
+   internal, and putting it on this side of the system would be a
+   different page pretending to be this one. */
+const PUBLIC = {
+  opened: "You submitted this ticket",
+  suggested: "Categorised and routed",
+  suggested_fix: "A possible answer was found",
+  auto_resolved: "Answered from a previous case",
+  escalated: "Passed to a person",
+  referred: "Moved to another team",
+  resolved: "Resolved",
+  reopened: "Reopened",
+  duplicate: "Closed as a duplicate of an earlier ticket",
+  assigned: "Assigned",
+};
+
+async function lookup(ev){
+  if (ev) ev.preventDefault();
+  const ref = $("#ref").value.trim();
+  if (!ref) return;
+  $("#found").innerHTML = `<div class="empty">Looking up ${esc(ref)}…</div>`;
+  let d;
+  try { d = await fetch("/api/tickets?ref=" + encodeURIComponent(ref)).then(r => r.json()); }
+  catch (e) { d = {error: String(e)}; }
+  if (!d || d.error || !d.ticket) {
+    $("#found").innerHTML = `<div class="notice">We have no ticket with that
+      number. Check the number and try again.</div>`;
+    return;
+  }
+  const t = d.ticket;
+  const shown = (d.events || []).filter(e => PUBLIC[e.kind]);
+  $("#found").innerHTML = `
+    <div class="card">
+      <div class="tstate">
+        <span class="pill ${esc(t.status)}">${esc(t.status)}</span>
+        <span class="tid">${esc(t.ref)}</span>
+        <span class="hint">opened ${esc(when(t.opened_at))}</span>
+      </div>
+      <div class="tsubj">${esc(t.subject || "(no subject)")}</div>
+      <p style="margin:0;color:var(--ink-2);line-height:1.6">${esc(t.description || "")}</p>
+      ${t.resolution ? `<div class="answer" style="margin-top:var(--s4)">
+          <h2>Resolution</h2><div class="fix">${esc(t.resolution)}</div>
+          <div class="after">If this did not fix it, contact the ICT desk and
+            quote ${esc(t.ref)} &mdash; the ticket will be reopened.</div>
+        </div>`
+      : `<div class="notice" style="margin-top:var(--s4)">This ticket is with
+          <b>${esc(t.team || "the support team")}</b>.</div>`}
+      <div class="log">
+        ${shown.map(e => `<div class="logrow"><span>${esc(PUBLIC[e.kind])}</span>
+          <span class="t">${esc(when(e.at))}</span></div>`).join("")}
+      </div>
+    </div>`;
+}
+
+/* ---------------------------------------------------------------------
+   Writing a ticket someone can act on.
+   --------------------------------------------------------------------- */
+VIEWS.help = () => `
+  <p class="lede">A ticket is routed from what it says. Four lines of detail
+    get you to the right team first time; three words usually do not.</p>
+  <div class="two">
+    <div class="card">
+      <h2>Say these four things</h2>
+      <ol class="steps">
+        <li><span class="i">1</span><span><b>What you were trying to do.</b>
+          &ldquo;Register for units&rdquo; places the ticket; &ldquo;it is not
+          working&rdquo; does not.</span></li>
+        <li><span class="i">2</span><span><b>What happened instead</b> &mdash;
+          the message on the screen, word for word if you can.</span></li>
+        <li><span class="i">3</span><span><b>Where you are.</b> Which building,
+          which lab, which machine, or that it is your own laptop.</span></li>
+        <li><span class="i">4</span><span><b>When it started,</b> and whether it
+          has ever worked.</span></li>
+      </ol>
+    </div>
+    <aside class="card">
+      <h2>Why it matters here</h2>
+      <p style="margin:0;color:var(--ink-2);font-size:var(--t-md);line-height:1.6">
+        A ticket that names its system and its symptom usually matches a case
+        already on file, and can be answered at once. A ticket that says only
+        &ldquo;not working&rdquo; matches many cases at once, which is exactly
+        the situation where the system declines to answer and sends it to a
+        person instead.</p>
+    </aside>
+  </div>`;
+
+/* ---------------------------------------------------------------------
+   Tabs.
+   --------------------------------------------------------------------- */
+function show(v){
+  VIEW = VIEWS[v] ? v : "new";
+  for (const b of document.querySelectorAll(".tab"))
+    b.setAttribute("aria-selected", String(b.dataset.v === VIEW));
+  $("#page").innerHTML = VIEWS[VIEW]();
+  if (VIEW === "new")    $("#f").addEventListener("submit", submitTicket);
+  if (VIEW === "status") {
+    $("#lookup").addEventListener("submit", lookup);
+    // /portal?ref=MU-0007 opens on that ticket. A requester told to "check
+    // your ticket" should not have to retype the number they were given,
+    // and a link in a reply is the only way most of them will come back.
+    const given = (new URLSearchParams(location.search).get("ref") || "").trim();
+    if (given) { $("#ref").value = given; lookup(null); }
+  }
+  if (location.hash.replace("#", "") !== VIEW) location.hash = VIEW;
+}
+
+$("#tabs").addEventListener("click", ev => {
+  const b = ev.target.closest(".tab");
+  if (b) show(b.dataset.v);
+});
+addEventListener("hashchange", () => {
+  // show() writes the hash itself, so without this the write comes straight
+  // back as an event and redraws the view over whatever it has just put
+  // there -- including a ticket that was looked up on the way in.
+  const to = location.hash.replace("#", "") || "new";
+  if (to !== VIEW) show(to);
+});
+show(location.hash.replace("#", "")
+     || (new URLSearchParams(location.search).get("ref") ? "status" : "new"));
+</script>
+</body>
+</html>

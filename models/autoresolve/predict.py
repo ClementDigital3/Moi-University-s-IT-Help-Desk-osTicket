@@ -21,12 +21,19 @@ import os
 import numpy as np
 import joblib
 
-from shared import gate
+from shared import gate, live_archive
 from .export import BUNDLE
 
 _B = {}
 
 ACTIONS = ("auto", "suggest", "escalate")
+
+
+# May a resolution written by this help desk close a ticket with no person?
+# False until a calibration run measures how often desk-written answers
+# transfer, the way models/autoresolve/run.py measured it for the training
+# archive. Flipping this without that run would void the risk guarantee.
+DESK_CAN_AUTO = False
 
 
 def load(path=BUNDLE):
@@ -88,6 +95,20 @@ def predict(b1, b2, b3, n_tokens=None, subject="", description="", bundle=None):
     else:
         action = "escalate"
 
+    # The guarantee covers the archive it was computed on. A resolution the
+    # desk wrote after export is searched (shared/live_archive.py) and can be
+    # offered, but closing a ticket on one alone would be claiming a bound
+    # nobody has measured: run.py established "at most alpha wrong, at 90%
+    # confidence" over the training archive, and no equivalent number exists
+    # for desk-written answers. So the action is stepped down one level and
+    # says so. Set DESK_CAN_AUTO once a calibration run covers them.
+    from_desk = (lead or {}).get("source") == live_archive.DESK
+    if from_desk and action == "auto" and not DESK_CAN_AUTO:
+        action = "suggest"
+        downgraded = True
+    else:
+        downgraded = False
+
     why = gate.reasons(f, b["reference"]) if action != "auto" else []
     return {
         "action": action,
@@ -104,7 +125,13 @@ def predict(b1, b2, b3, n_tokens=None, subject="", description="", bundle=None):
         "team": team_label,
         "category": b1["label"],
         "why": why,
-        "says": _sentence(action, p, b, why),
+        "source": (lead or {}).get("source", live_archive.TRAINING),
+        "held_for_calibration": downgraded,
+        "says": (_sentence(action, p, b, why) if not downgraded else
+                 "The closest answer is one this desk wrote after the models "
+                 "were calibrated. It is shown for a person to confirm: the "
+                 "error bound the system closes tickets under was measured on "
+                 "the original archive and does not cover it."),
         "features": f,
         "model": f"{b['head']} gate · isotonic-calibrated",
     }

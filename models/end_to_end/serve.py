@@ -49,6 +49,36 @@ MODEL_PAGE = os.path.join(ROOT, "models", "model.html")
 UI_CSS = os.path.join(ROOT, "shared", "ui.css")
 UI_JS = os.path.join(ROOT, "shared", "ui.js")
 
+# The front door. Everything above is a page this server renders; this is a
+# built React application served as files, and it owns "/", "/submit" and
+# "/track". Serving it from here rather than from its own dev server is what
+# makes the prototype one thing: one origin, one port, one URL to open in
+# front of an audience, and -- because every page is now same-origin -- a
+# link back to the landing page can sit in the shared navigation.
+WEB_DIST = os.path.join(ROOT, "web", "dist")
+WEB_INDEX = os.path.join(WEB_DIST, "index.html")
+# Client-side routes: React draws these, so the server hands back the same
+# index.html and lets the router read the path. A reload on /track must work.
+WEB_ROUTES = ("/", "/index.html", "/submit", "/track")
+WEB_MIME = {".js": "application/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".svg": "image/svg+xml", ".png": "image/png",
+            ".jpg": "image/jpeg", ".webp": "image/webp",
+            ".ico": "image/x-icon", ".json": "application/json",
+            ".woff": "font/woff", ".woff2": "font/woff2", ".map": "application/json"}
+WEB_MISSING = b"""<!doctype html><html><head><meta charset="utf-8">
+<title>Front end not built</title>
+<link rel="stylesheet" href="/static/ui.css"></head><body>
+<main class="wrap"><h1>The front end has not been built yet</h1>
+<p class="sub">This server serves the landing page, the ticket form and the
+tracking page from <code>web/dist</code>, which is not there.</p>
+<pre>  cd web &amp;&amp; npm install &amp;&amp; npm run build</pre>
+<p class="sub">or run <code>make web</code>. The rest of the prototype works
+without it: <a href="/portal">support centre</a>,
+<a href="/helpdesk">help desk</a>, <a href="/console">console</a>,
+<a href="/end-to-end">Arm A</a>, <a href="/dashboard">findings</a>.</p>
+</main></body></html>"""
+
 # Each Arm B model gets its own page. They share one shell, parameterised by
 # name, because the pages differ in what they show -- not in how they are built.
 MODEL_ROUTES = {"/classification": "classification",
@@ -146,7 +176,25 @@ class Handler(BaseHTTPRequestHandler):
         # so route on the path alone.
         parsed = urlparse(self.path)
         path = parsed.path
-        if path in ("/", "/index.html"):
+        # The built front end: its own assets first, then its routes. Both
+        # are checked before anything else so a client-side route can never be
+        # shadowed by a page this server renders.
+        if path.startswith("/assets/"):
+            full = os.path.normpath(os.path.join(WEB_DIST, path.lstrip("/")))
+            # normpath collapses "..", so a crafted path cannot climb out of
+            # web/dist and read the corpus or a bundle.
+            if not full.startswith(WEB_DIST + os.sep) or not os.path.isfile(full):
+                return self._send(404, json.dumps({"error": "not found"}))
+            with open(full, "rb") as f:
+                return self._send(200, f.read(),
+                                  WEB_MIME.get(os.path.splitext(full)[1],
+                                               "application/octet-stream"))
+        if path in WEB_ROUTES:
+            if not os.path.exists(WEB_INDEX):
+                return self._send(200, WEB_MISSING, "text/html; charset=utf-8")
+            with open(WEB_INDEX, "rb") as f:
+                return self._send(200, f.read(), "text/html; charset=utf-8")
+        if path in ("/end-to-end", "/end-to-end.html"):
             with open(PAGE, "r", encoding="utf-8") as f:
                 html = f.read()
             # A prefilled link is scored server-side and injected, so the page
@@ -264,7 +312,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps({"error": str(e)}))
         if path == "/api/examples":
             return self._send(200, json.dumps(EXAMPLES))
-        if path in ("/submit", "/submit.html"):
+        # The original demo form. React owns /submit now; this stays served
+        # and stays in the navigation, because it is the page the earlier
+        # chapters describe and nothing that worked should stop working.
+        if path in ("/submit-classic", "/submit.html"):
             with open(SUBMIT_PAGE, "r", encoding="utf-8") as f:
                 return self._send(200, f.read().encode("utf-8"),
                                   "text/html; charset=utf-8")
@@ -316,12 +367,31 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/decision":
                 from shared.decisions import record, summary
                 from shared import db
+                ref = payload.get("db_ref")
+                # ONE WAY IN. A decision taken on a page that shows only part
+                # of the chain -- B1 alone knows a category and no team --
+                # used to create the ticket itself through apply_decision,
+                # which asks no model anything. The ticket arrived with
+                # whatever that page happened to know: a category but no team,
+                # no routing event, no gate decision, and a trail with one
+                # line in it. In the queue it reads as "unassigned" and never
+                # moves, and the requester is told it is "with the support
+                # team" when it is with nobody.
+                #
+                # So a ticket is opened in exactly one place now -- intake(),
+                # the same call the support centre and the ticket form make --
+                # and the human's choice is applied on top of the route the
+                # models produced, rather than instead of it. Overrides are
+                # still recorded as overrides; what changes is that there is
+                # something to override.
+                if not ref and (subj or desc):
+                    opened = intake(payload)
+                    ref = ((opened or {}).get("ticket") or {}).get("ref")
                 row = record({**payload, "subject": subj, "description": desc})
                 # The log keeps the suggested-vs-chosen pair; the database keeps
                 # the ticket. Same click, two questions: how often the model is
                 # overridden, and where the ticket actually went.
-                ticket = db.apply_decision({**payload, **row,
-                                            "db_ref": payload.get("db_ref")})
+                ticket = db.apply_decision({**payload, **row, "db_ref": ref})
                 return self._send(200, json.dumps({
                     "ok": True, "summary": summary(),
                     "ticket": ticket}))

@@ -29,6 +29,12 @@
   .mastin .sub{margin-top:3px}
   .who{margin-left:auto;font-size:var(--t-sm);color:var(--ink-3);text-align:right;
     line-height:1.5}
+  /* The way back. The support centre has no shared nav -- it is written for a
+     requester, not for someone touring the prototype -- so it carries its own
+     single link rather than the whole menu. */
+  .who .homelink{display:inline-block;margin-bottom:4px;font-weight:600;
+    color:var(--accent-soft-ink);text-decoration:none}
+  .who .homelink:hover{text-decoration:underline}
 
   /* the tab strip a support centre has across the top */
   .tabs{max-width:980px;margin:0 auto;padding:var(--s4) var(--s5) 0;
@@ -109,6 +115,7 @@
         <div class="sub">Moi University &middot; Directorate of ICT</div>
       </div>
       <div class="who">
+        <a href="/" class="homelink">&larr; Home</a><br>
         Monday to Friday, 8:00&ndash;17:00<br>
         Urgent outages: call the ICT desk
       </div>
@@ -128,7 +135,7 @@
         arrival. Where the answer is one the system has applied before and can
         stand behind, you get it immediately; otherwise the ticket goes to the
         team that handles it, with everything you wrote attached.</p>
-      <span>Staff: <a href="/helpdesk">control panel</a></span>
+      <span><a href="/">Home</a> &middot; Staff: <a href="/helpdesk">control panel</a></span>
     </div>
   </footer>
 </div>

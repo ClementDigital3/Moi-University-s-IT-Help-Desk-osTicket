@@ -267,6 +267,13 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .res{color:var(--ink-2);font-size:var(--t-sm);margin-top:2px}
 .tag{display:inline-block;font-size:var(--t-xs);background:var(--accent-soft);
   color:var(--accent-soft-ink);border-radius:5px;padding:1px 6px;margin-right:4px;font-weight:600}
+/* A match the shipped archive did not contain: this help desk resolved it
+   after the models were exported. Distinguished on sight because it is the
+   one kind of evidence a resolver may recognise and be able to vouch for --
+   and the one kind the gate will not close a ticket on unattended, since the
+   error bound was never measured over it. */
+.tag.desk{background:var(--good-bg);color:var(--good-ink);
+  border-color:var(--good-line)}
 
 /* A sibling of <main>, not a child of it, so the grid is told where it goes.
    Left to the implicit placement it landed in row two of the FIRST column and

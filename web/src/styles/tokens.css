@@ -1,0 +1,48 @@
+/*
+  One design system, one definition of it.
+
+  The project's tokens live in shared/ui.css and are imported here rather than
+  copied: copied values drift, and the whole point of this file is that the
+  React app and the hand-written pages cannot disagree about what --accent is.
+  That stylesheet also brings its light and dark themes with it -- the same
+  :root[data-theme] mechanism the existing pages use -- so the toggle in this
+  app and the toggle on /helpdesk mean the same thing and share the same
+  localStorage key.
+
+  It carries component classes too (.card, .btn, .nav, the rail layout). They
+  are unused here; the React components use Tailwind utilities bound to the
+  same variables. Utilities win on specificity where the two ever overlap.
+*/
+@import "../../../shared/ui.css";
+
+/*
+  The only tokens that are NOT from ui.css.
+
+  The landing page has two full-width dark bands -- the statistics strip and
+  the footer -- and a dark card floating over the hero. ui.css has no token for
+  "a dark band on a light page", because until now nothing in this project
+  needed one. Rather than invent a colour, these take the dark theme's own
+  surfaces, so the dark bands are the same greys the app uses when the whole
+  page goes dark.
+
+  In dark mode the page is already near-black, so the band steps up to the
+  raised surface instead of down, keeping the edge visible.
+*/
+:root {
+  --band: #1b1d25;
+  --band-2: #242733;
+  --band-ink: #f2f3f7;
+  --band-ink-2: #a8b0c3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --band: #242733;
+    --band-2: #2b2e3a;
+  }
+}
+
+:root[data-theme="dark"] {
+  --band: #242733;
+  --band-2: #2b2e3a;
+}

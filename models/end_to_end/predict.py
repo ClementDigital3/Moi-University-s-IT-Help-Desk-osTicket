@@ -13,6 +13,7 @@ import numpy as np
 import joblib
 from sklearn.metrics.pairwise import cosine_similarity
 
+from shared import live_archive
 from shared.text import build_text
 from .export import BUNDLE
 
@@ -127,7 +128,10 @@ def predict(subject, description, top_k=5, bundle=None):
                 / len(branches), 2),
         }
 
-    r = b["retrieval"]
+    # Plus whatever this desk has resolved since export -- Arm A searches
+    # the accumulating record too, or the comparison with Arm B would be
+    # between a model that learns from use and one that does not.
+    r = live_archive.extend_lexical(b["retrieval"])
     sim = cosine_similarity(r["vectorizer"].transform([text]), r["matrix"])[0]
     top = np.argsort(-sim)[:top_k]
     strong = bool(len(top) and sim[int(top[0])] >= STRONG_MATCH)
@@ -145,6 +149,7 @@ def predict(subject, description, top_k=5, bundle=None):
         "resolution": r["records"][int(i)]["Resolution Notes"],
         "similarity": round(float(sim[int(i)]), 4),
         "weak": bool(sim[int(i)] < STRONG_MATCH),
+        "source": r["records"][int(i)].get("__source__", live_archive.TRAINING),
     } for i in top if sim[int(i)] > 0]
     out["retrieval"]["duplicate_of"] = (
         out["similar"][0] if out["similar"]

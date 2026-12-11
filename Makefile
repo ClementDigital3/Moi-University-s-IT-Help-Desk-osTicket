@@ -5,7 +5,7 @@ PY := .venv/bin/python
 .PHONY: help setup data prep models analysis thesis chapters dashboard demo demo-lan serve all \
 	rating-validate rating-sample rating-kappa rating-build \
         learn-status learn-curve \
-        m1 m2 m3 m4 m4-export end2end export export-cascade clean-cache \
+        m1 m2 m3 m4 m4a m4-export end2end export export-cascade web clean-cache \
         clean-results status tickets seed usb usb-windows
 
 help:
@@ -28,13 +28,17 @@ help:
 	@echo "    make m2           Arm B  B2 routing       (needs m1)"
 	@echo "    make m3           Arm B  B3 recommendation (needs m1)"
 	@echo "    make m4           Arm B  B4 auto-resolution gate (needs m1-m3)"
+	@echo "    make m4a          Arm A  the same gate on Arm A's signals (needs end2end)"
 	@echo ""
 	@echo "  DEMO"
-	@echo "    make export       persist all four models for serving"
+	@echo "    make export       persist all four models, and build the front end"
+	@echo "    make web          build the front end only (landing, submit, track)"
 	@echo "    make demo         serve on this machine only"
 	@echo "    make serve        the same, without re-exporting first"
 	@echo "    make demo-lan     serve on the local network too (projector, phone)"
-	@echo "                        /                Arm A  end-to-end"
+	@echo "                        /                the landing page"
+	@echo "                        /submit /track   open and follow a ticket"
+	@echo "                        /end-to-end      Arm A  end-to-end"
 	@echo "                        /classification  Arm B  B1 alone"
 	@echo "                        /routing         Arm B B2 alone"
 	@echo "                        /recommendation  Arm B B3 alone"
@@ -77,6 +81,15 @@ m3:        ; $(PY) -m models.recommendation.run
 # explicitly here instead of being folded into one target.
 m4:        ; $(PY) -m models.autoresolve.run
 m4-export: ; $(PY) -m models.autoresolve.export
+
+# The control for m4. Arm B's gate is built from B1, B2 and B3's outputs, so
+# "Arm B can automate and Arm A cannot" is true by construction rather than by
+# measurement. m4a puts the same gate, the same target and the same risk
+# procedure on Arm A's own signals, so the chapter can say what the cascade is
+# actually worth. Needs end2end for the branch cache; compares against m4 when
+# t423 is present. First run fits fifty cross-validated branches (~1h), then
+# caches to results/cache/oof_arm_a_*.npz.
+m4a:       ; $(PY) -m models.autoresolve.run_a
 
 # The relevance-rating instrument (Sec. 3.8.1). Not part of `analysis`: it
 # needs ICT staff, not compute. `rating-validate` is the one step that runs
@@ -131,7 +144,14 @@ export-cascade:
 	$(PY) -m models.routing.export
 	$(PY) -m models.recommendation.export
 
-export: export-cascade
+# The landing page, the ticket form and the tracking page are a React build
+# that the Python server serves at "/". Needs node; if it is absent the server
+# still runs and says so on the front page, and every other view works.
+web:
+	@cd web && [ -d node_modules ] || npm install
+	@cd web && npm run build
+
+export: export-cascade web
 	$(PY) -m models.end_to_end.export
 	$(PY) -m models.autoresolve.export
 
@@ -144,7 +164,15 @@ demo-lan: export
 
 demo: export
 	@echo ""
-	@echo "  /  /classification  /routing  /recommendation  /cascade  /dashboard"
+	@echo "  ONE address for everything:  http://127.0.0.1:8000/"
+	@echo ""
+	@echo "  /                 the front door -- what the system does"
+	@echo "  /submit  /track   open a ticket, then follow it"
+	@echo "  /portal           the full support centre"
+	@echo "  /helpdesk         staff queue        /console  one ticket, all four models"
+	@echo "  /end-to-end       Arm A              /cascade  Arm B chained"
+	@echo "  /classification /routing /recommendation       B1 B2 B3 alone"
+	@echo "  /dashboard        Chapter Four evidence"
 	@echo ""
 	$(PY) -m models.end_to_end.serve
 
@@ -155,6 +183,7 @@ demo: export
 # about a minute for the encoder, then every one after is about a second.
 serve:
 	@echo ""
+	@echo "  open      http://127.0.0.1:8000/             (everything is linked from here)"
 	@echo "  helpdesk  http://127.0.0.1:8000/helpdesk     (staff)"
 	@echo "  portal    http://127.0.0.1:8000/portal       (requesters)"
 	@echo "  console   http://127.0.0.1:8000/console      (one ticket, all four models)"
@@ -174,6 +203,7 @@ status:
 	@printf "  %-34s %s\n" "B2 routing"  "$$([ -f results/artifacts/routing.npz ] && echo ok || echo 'MISSING - make m2')"
 	@printf "  %-34s %s\n" "B3 recommendation" "$$([ -f results/artifacts/recommendation.npz ] && echo ok || echo 'MISSING - make m3')"
 	@printf "  %-34s %s\n" "B4 auto-resolution gate" "$$([ -f results/artifacts/autoresolve.npz ] && echo ok || echo 'MISSING - make export-cascade && make m4')"
+	@printf "  %-34s %s\n" "Arm A auto-resolution gate" "$$([ -f results/artifacts/autoresolve_arm_a.npz ] && echo ok || echo 'MISSING - make m4a')"
 	@printf "  %-34s %s\n" "comparison"       "$$([ -f results/tables/t47_head_to_head.csv ] && echo ok || echo 'MISSING - make analysis')"
 	@printf "  %-34s %s\n" "dashboard"        "$$([ -f results/dashboard.html ] && echo ok || echo 'MISSING - make dashboard')"
 	@printf "  %-34s %s\n" "serving bundles"  "$$([ -f results/deploy/end_to_end.joblib ] && [ -f results/deploy/classification.joblib ] && [ -f results/deploy/routing.joblib ] && [ -f results/deploy/recommendation.joblib ] && [ -f results/deploy/autoresolve.joblib ] && echo 'ok (all five)' || echo 'MISSING - make export')"

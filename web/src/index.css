@@ -1,0 +1,68 @@
+/* The project's tokens and themes. Must precede the Tailwind layers: CSS
+   requires @import before other rules, and these are what the utilities
+   resolve to. */
+@import "./styles/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    /* ui.css already sets these; repeated here so the app is correct even if
+       this file is ever read on its own. */
+    background: var(--plane);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  /*
+    One gutter rule for every band: a 1200px column with 120px of air each
+    side at full width. Wider and the gutters grow; narrower and they close
+    first, because whitespace should give before content does.
+
+    The background colour belongs on the section, which is full-bleed; .band
+    goes on the wrapper inside it.
+  */
+  .band {
+    @apply mx-auto w-full max-w-[1440px] px-5 md:px-12 xl:px-[120px];
+  }
+
+  /* The form controls, matching the ones in ui.css so a requester moving
+     between this app and the existing pages is not handed two input styles. */
+  .field {
+    @apply w-full rounded-sm border border-line bg-surface px-s3 py-s2 text-base
+           text-ink outline-none transition-colors;
+  }
+  .field:focus {
+    @apply border-accent;
+  }
+  .field::placeholder {
+    @apply text-ink-3;
+  }
+  .label {
+    @apply mb-s1 block text-md font-semibold text-ink-2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

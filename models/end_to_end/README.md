@@ -5,7 +5,7 @@ against.
 
 ```bash
 make end2end    # evaluate
-make demo       # live prototype at http://127.0.0.1:8000/
+make demo       # live prototype at http://127.0.0.1:8000/end-to-end
 ```
 
 Shared TF-IDF fitted once → five Table 3.2 classifiers, each fitted once with
@@ -30,7 +30,9 @@ wifi off.
 
 - `export.py` fits and saves the bundle (~90s, training partition only)
 - `predict.py` inference — importable, testable without a server
-- `serve.py` the local server, also serves the dashboard at `/dashboard`
+- `serve.py` the local server. It serves every page of the prototype: this
+  one at `/end-to-end`, the React front end at `/`, and the dashboard at
+  `/dashboard`
 - `app.html` the interface
 
 ### What to demo, in order

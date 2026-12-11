@@ -46,14 +46,25 @@
    ===================================================================== */
 window.Nav = (function(){
   const VIEWS = [
-    {group: "Operate"},
-    {href: "/console",        label: "Console"},
+    /* Home first, and on every page. The landing page is served from this
+       same origin now, so wherever you are in the prototype there is one
+       click back to the front door -- which there was not when the two
+       halves ran on different ports. */
+    {href: "/",               label: "Home"},
+    /* The requester's pages -- the support centre, submit, track -- are
+       deliberately NOT here. This menu is rendered only on the staff and
+       research pages (help desk, queue, console, the two arms, findings),
+       and a technician does not raise tickets: putting the student's pages
+       in their control panel says the two sides are one tool, which is the
+       opposite of what the support centre is built to be. Those pages have
+       their own navigation, and Home reaches all three in one click. */
+    {group: "For staff"},
     {href: "/helpdesk",       label: "Help desk"},
-    {href: "/portal",         label: "Support centre"},
-    {href: "/submit",         label: "Submit a ticket"},
     {href: "/tickets",        label: "Queue"},
+    {href: "/console",        label: "Console"},
     {group: "Arm A"},
-    {href: "/",               label: "End-to-end"},
+    {href: "/end-to-end",     label: "End-to-end"},
+    {href: "/submit-classic", label: "Submit (classic)"},
     {group: "Arm B"},
     {href: "/classification", label: "B1 Category"},
     {href: "/routing",        label: "B2 Routing"},
@@ -62,7 +73,6 @@ window.Nav = (function(){
     {group: ""},
     {href: "/dashboard",      label: "Findings"},
   ];
-
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
     c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 

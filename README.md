@@ -18,7 +18,7 @@ Both train and test on the same split, so comparisons are paired.
 ```bash
 make            # list every command
 make status     # what has been run already
-make demo       # six views at http://127.0.0.1:8000/
+make demo       # the whole prototype at http://127.0.0.1:8000/
 make all        # rerun the whole pipeline
 ```
 

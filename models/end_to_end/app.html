@@ -78,7 +78,7 @@
 </div>
 
 <script>
-Nav.render("/");
+Nav.render("/end-to-end");
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
   c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -167,7 +167,8 @@ function similar(rows, meta){
     ${rows.map(r => `<tr>
       <td class="tid">${esc(r.ticket_id)}</td>
       <td>
-        <div><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.team)}</span></div>
+        <div><span class="tag">${esc(r.category)}</span><span class="tag">${esc(r.team)}</span>${
+          r.source === "desk" ? `<span class="tag desk">resolved here</span>` : ""}</div>
         <div style="font-weight:600;margin-top:3px">${esc(r.subject)}</div>
         <div class="res">${esc(r.resolution)}</div>
       </td>

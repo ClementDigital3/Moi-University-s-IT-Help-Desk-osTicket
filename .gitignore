@@ -40,3 +40,10 @@ results/helpdesk.db-shm
 
 # Collected resolver decisions (runtime state, grows with use)
 data/feedback/
+
+# The landing page's build inputs and outputs. The source in web/src is
+# tracked; node_modules is 200MB of other people's code, and dist/ is
+# reproducible from it with `npm run build`.
+web/node_modules/
+web/dist/
+web/.vite/

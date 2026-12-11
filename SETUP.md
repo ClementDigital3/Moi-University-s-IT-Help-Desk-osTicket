@@ -78,11 +78,32 @@ make export     # save the trained models so they can score live tickets (~2 min
 make demo       # starts the server
 ```
 
-Open **http://127.0.0.1:8000/** and you get six views:
+Open **http://127.0.0.1:8000/** — that one address is the whole prototype.
+The landing page explains the system and links to everything else, and every
+page links back to it, so there is nothing to type twice during a demonstration.
+
+**For someone using the help desk**
 
 | | |
 |---|---|
-| `/` | **Arm A** — one model makes all three decisions |
+| `/` | the front door — what the system does |
+| `/submit` | open a ticket, and see what happened to it |
+| `/track` | follow a ticket by its number |
+| `/portal` | the full support centre (all three in one page) |
+
+**For the people running it**
+
+| | |
+|---|---|
+| `/helpdesk` | the staff queue |
+| `/console` | one ticket through all four models at once |
+| `/tickets` | where tickets went, and every hand-off |
+
+**For the examiner**
+
+| | |
+|---|---|
+| `/end-to-end` | **Arm A** — one model makes all three decisions |
 | `/classification` | **Arm B · B1** — category |
 | `/routing` | **Arm B · B2** — resolver team |
 | `/recommendation` | **Arm B · B3** — prior resolutions |

@@ -234,7 +234,8 @@ const RENDER = {
         <th>Problem &amp; resolution</th><th style="width:66px">Match</th></tr></thead><tbody>
       ${x.matches.map(m => `<tr>
         <td class="tid">${esc(m.ticket_id)}</td>
-        <td><div><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.team)}</span></div>
+        <td><div><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.team)}</span>${
+            m.source === "desk" ? `<span class="tag desk">resolved here</span>` : ""}</div>
           <div style="font-weight:600;margin-top:3px">${esc(m.subject)}</div>
           <div class="res">${esc(m.resolution)}</div></td>
         <td class="sim ${m.weak ? "weak" : ""}">${m.similarity.toFixed(3)}

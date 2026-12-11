@@ -10,7 +10,7 @@ import numpy as np
 import joblib
 from sklearn.metrics.pairwise import cosine_similarity
 
-from shared import gate
+from shared import gate, live_archive
 from shared.serving import ticket_frame, encode
 from .export import BUNDLE
 
@@ -77,7 +77,10 @@ def load(path=BUNDLE):
 
 def predict(subject="", description="", category=None, top_k=GROUP_FROM,
             frame=None, bundle=None):
-    b = bundle or load()
+    # The shipped archive, plus whatever this help desk has resolved since --
+    # same encoder, same vocabulary, one search. See shared/live_archive.py for
+    # what is allowed in and why auto-resolved and reopened tickets are not.
+    b = live_archive.extend(bundle or load())
     f = frame if frame is not None else ticket_frame(subject, description)
     raw = f"{f['Subject'].iloc[0]}. {f['Description'].iloc[0]}".strip()
 
@@ -106,6 +109,7 @@ def predict(subject="", description="", category=None, top_k=GROUP_FROM,
         "resolution": recs[i]["Resolution Notes"],
         "similarity": round(float(sim[i]), 4),
         "weak": bool(sim[i] < thresh),
+        "source": recs[i].get("__source__", live_archive.TRAINING),
     } for i in top]
 
     dup = out[0] if out and out[0]["similarity"] >= DUPLICATE_ABOVE else None
@@ -130,6 +134,7 @@ def predict(subject="", description="", category=None, top_k=GROUP_FROM,
                 "ticket_id": m["ticket_id"], "subject": m["subject"],
                 "category": m["category"], "team": m["team"],
                 "similarity": m["similarity"], "weak": m["weak"],
+                "source": m["source"],
                 "evidence": m["similarity"],
                 "applicability": _applicability(m["similarity"]),
                 "can_resolve": bool(m["similarity"] >= RESOLVE_ABOVE),

@@ -23,7 +23,8 @@ import os, json
 import numpy as np
 import pandas as pd
 
-from shared.paths import TABLES, PREDICTIONS as PRED, ROOT
+from shared.artifacts import load_artifact
+from shared.paths import ARTIFACTS, TABLES, PREDICTIONS as PRED, ROOT
 from shared.data import load_splits
 from shared.metrics import save_table, mcnemar, bootstrap_ci
 
@@ -34,6 +35,60 @@ TASKS = (("Ticket classification", "Category"),
 def load_arm(name):
     z = np.load(os.path.join(PRED, f"{name}.npz"), allow_pickle=True)
     return {k: z[k] for k in z.files}
+
+
+def _auto_row(head, stats):
+    """
+    Add auto-resolution to the head-to-head, if both arms have a gate.
+
+    The quantity compared is the operational one: the share of held-out
+    tickets each arm closed correctly with no person involved, at the same
+    tolerance and with the same risk procedure. Not AUC -- the two gates
+    predict the correctness of their OWN arm's leading answer, so their labels
+    differ (Arm A's archive transfers on 0.9004 of held-out tickets, Arm B's on
+    0.9113) and an AUC comparison would be between two different questions.
+
+    "Correctly closed without a person" is the same event for both arms on the
+    same 924 tickets, so McNemar applies to it and is reported in Table 4.8.
+    """
+    paths = {"A": os.path.join(ARTIFACTS, "autoresolve_arm_a.npz"),
+             "B": os.path.join(ARTIFACTS, "autoresolve.npz")}
+    if not all(os.path.exists(v) for v in paths.values()):
+        print("  (auto-resolution row skipped -- needs `make m4` and `make m4a`)")
+        return None
+
+    a, am = load_artifact("autoresolve_arm_a")
+    b, bm = load_artifact("autoresolve")
+    sel_a = a["selected"].astype(bool)
+    sel_b = (b["p_test"] >= float(bm["threshold"]))
+    win_a = (sel_a & a["y_test"].astype(bool)).astype(int)
+    win_b = (sel_b & b["y_test"].astype(bool)).astype(int)
+    n = len(win_a)
+
+    head.append({
+        "Task": "Auto-resolution",
+        "Arm A model": f"gate on {am['head']}, TF-IDF signals "
+                       f"(alpha={am['alpha']})",
+        "A accuracy": round(float(win_a.mean()), 4),
+        "A macro F1": round(float(sel_a.mean()), 4),
+        "A 95% CI": "—",
+        "Arm B model": f"gate on {bm['head']}, cascade signals "
+                       f"(alpha={bm['alpha']})",
+        "B accuracy": round(float(win_b.mean()), 4),
+        "B macro F1": round(float(sel_b.mean()), 4),
+        "B 95% CI": "—",
+        "Δ accuracy (B−A)": round(float(win_b.mean() - win_a.mean()), 4),
+        "Δ macro F1 (B−A)": round(float(sel_b.mean() - sel_a.mean()), 4),
+        "Majority baseline": "—",
+    })
+    bb, cc, p = mcnemar(np.ones(n, dtype=int), win_a, win_b)
+    stats.append({"Task": "Auto-resolution (correctly closed, no person)",
+                  "Test": "McNemar (exact)", "A right / B wrong (b)": bb,
+                  "A wrong / B right (c)": cc, "p-value": round(p, 5),
+                  "Significant at .05": "Yes" if p < 0.05 else "No",
+                  "Favours": ("Arm B (task-specific)" if cc > bb
+                              else "Arm A (end-to-end)") if p < 0.05 else "—"})
+    return True
 
 
 def main():
@@ -119,9 +174,21 @@ def main():
                   "Favours": ("Arm B (task-specific)" if cc > bb
                               else "Arm A (end-to-end)") if p < 0.05 else "—"})
 
+    # ---------------- auto-resolution -------------------------------------
+    # The fourth decision, and the one the chapter leans on. It is only a
+    # comparison once Arm A has a gate too (make m4a); before that, Arm B
+    # automating and Arm A not was true by construction rather than by
+    # measurement, and the row is left out rather than scored as a walkover.
+    auto = _auto_row(head, stats)
+
     hd = pd.DataFrame(head)
     save_table(hd, "t47_head_to_head.csv",
-               "Table 4.7 -- Arm A (end-to-end) vs Arm B (task-specific), held-out test set")
+               "Table 4.7 -- Arm A (end-to-end) vs Arm B (task-specific), held-out "
+               "test set. On the auto-resolution row 'accuracy' is the share of all "
+               "held-out tickets closed correctly without a person and 'macro F1' is "
+               "the share automated at all; see Table 4.34 for the full "
+               "tolerance sweep"
+               + ("" if auto else " (row pending: run make m4a)"))
     save_table(pd.DataFrame(stats), "t48_significance.csv",
                "Table 4.8 -- Paired significance tests (McNemar, exact)")
     save_table(pd.DataFrame(branch), "t414_branch_vs_combined.csv",

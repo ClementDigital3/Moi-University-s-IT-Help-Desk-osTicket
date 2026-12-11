@@ -1,0 +1,6 @@
+Tolerance alpha,Arm A automated %,Arm A selective risk,Arm A within tolerance,Arm B automated %,Arm B selective risk,Arm B within tolerance,Δ automated (B−A) pp
+0.01,74.0,0.0,yes,79.8,0.0,yes,5.8
+0.02,82.6,0.0,yes,79.8,0.0,yes,-2.8
+0.05,82.6,0.0,yes,83.0,0.0,yes,0.4
+0.1,86.0,0.005,yes,86.4,0.0,yes,0.4
+0.2,88.0,0.0086,yes,88.4,0.0037,yes,0.4

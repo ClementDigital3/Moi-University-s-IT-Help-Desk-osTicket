@@ -36,6 +36,16 @@ def collect():
     sig = _csv("t48_significance.csv")
     dist = _csv("t42_classdist.csv")
 
+    # A dash means the row has no majority-class baseline to show: retrieval
+    # is not a classification over classes, and auto-resolution's comparator is
+    # a risk tolerance, not a class prior. Parsed rather than special-cased per
+    # task, so a fifth decision added later does not break the build.
+    def _maybe_float(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
     # headline: one entry per decision, each with its OWN metric named, so the
     # dashboard never implies macro F1 and MRR are the same scale
     decisions = []
@@ -45,14 +55,18 @@ def collect():
             s = sig[sig["Task"].str.startswith(task)]
             s = s.iloc[0] if len(s) else None
             is_rec = task == "Resolution recommendation"
+            is_auto = task == "Auto-resolution"
             d = float(r["Δ macro F1 (B−A)"])
             decisions.append({
                 "task": task,
-                "metric": "Mean Reciprocal Rank" if is_rec else "Macro F1",
+                "metric": ("Mean Reciprocal Rank" if is_rec else
+                           "Share automated" if is_auto else "Macro F1"),
                 "a_model": r["Arm A model"], "b_model": r["Arm B model"],
                 "a": float(r["A macro F1"]), "b": float(r["B macro F1"]),
                 "a_secondary": float(r["A accuracy"]), "b_secondary": float(r["B accuracy"]),
-                "secondary_metric": "Top-1" if is_rec else "Accuracy",
+                "secondary_metric": ("Top-1" if is_rec else
+                                     "Closed correctly, no person" if is_auto
+                                     else "Accuracy"),
                 "delta": round(d, 4),
                 "winner": ("Arm B" if d > 0 else "Arm A" if d < 0 else "tie"),
                 "p": float(s["p-value"]) if s is not None else None,
@@ -60,7 +74,7 @@ def collect():
                                if s is not None else None,
                 "b_disagree": int(s["A right / B wrong (b)"]) if s is not None else None,
                 "c_disagree": int(s["A wrong / B right (c)"]) if s is not None else None,
-                "baseline": (None if is_rec else float(r["Majority baseline"])),
+                "baseline": _maybe_float(r["Majority baseline"]),
             })
 
     def dist_for(label):

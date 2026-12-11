@@ -1,0 +1,4 @@
+Action,Tickets,Share %,Retrieval would have been right %,Human effort each,Why
+Auto-resolve (p >= 0.9721),763,82.6,100.0,0.0,the archive's answer is reliable at the chosen tolerance
+"Suggest, human confirms (similarity >= 0.4055)",147,15.9,42.2,0.25,"likely right, but not inside the tolerance for acting alone"
+Escalate to a human,14,1.5,50.0,1.0,the branches disagree or the archive has no precedent

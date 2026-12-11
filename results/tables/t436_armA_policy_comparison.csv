@@ -1,0 +1,5 @@
+Policy,Automated %,Selective risk,Threshold chosen,Risk guaranteed
+"Similarity >= 0.7 (the constant B3 ships, on Arm A's scale)",26.6,0.0325,"by inspection, and on a different scale -- indicative only",no
+Best similarity threshold within alpha=0.05 (oracle),49.9,<= 0.05 by construction,with the held-out labels -- not deployable,no
+"Gate, aggregate bound only (threshold 0.0697)",91.9,0.0259,on a calibration split,in aggregate only -- individual tickets may be below tolerance
+"Gate, shipped: aggregate + per-ticket floor (threshold 0.9721)",82.6,0.0,"on a calibration split, before seeing held-out data","yes -- aggregate bounded at 0.05 with 90% confidence, AND every automated ticket at or above 95% individually"

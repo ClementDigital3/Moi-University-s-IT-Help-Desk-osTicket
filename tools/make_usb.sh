@@ -46,11 +46,31 @@ FREE=$(df -Pm "$DEST" | awk 'NR==2 {print $4}')
   exit 1
 }
 
+# The front page, the ticket form and the tracking page are a React build.
+# It is NOT built here: `make web` runs npm, npm wants the network, and the
+# whole point of this drive is that it does not have one. So it has to exist
+# already, and the drive is built from it rather than from its sources.
+[ -f web/dist/index.html ] || {
+  echo "  web/dist is missing -- the drive would serve a placeholder front" >&2
+  echo "  page instead of the real one. Build it first, on a machine with a" >&2
+  echo "  network:  make web" >&2
+  exit 1
+}
+if [ -n "$(find web/src web/index.html web/tailwind.config.js -newer web/dist/index.html -print -quit 2>/dev/null)" ]; then
+  echo "  web/dist is older than web/src -- rebuild it first:  make web" >&2
+  exit 1
+fi
+
 # --- the project ------------------------------------------------------------
 # .venv and .git are excluded: the first is rebuilt on the host machine and
 # would not work from here anyway, the second is history nobody presents.
 say "project"
 mkdir -p "$OUT"
+# web/node_modules is excluded: 66 MB in 3,528 files, and at the 0.13 MB/s
+# this drive manages on small files that is half an hour of copying for
+# something the drive never runs. web/dist -- the built output, three files
+# and 248 KB -- IS copied, because the server reads it directly.
+#
 # windows-runtime/ is excluded here and copied separately to windows/ below.
 # Without this it goes on the drive TWICE -- once as a stray windows-runtime/
 # folder and once as windows/ -- which is 1.7 GB instead of 856 MB and fills
@@ -59,6 +79,7 @@ rsync -rtL --no-perms --no-owner --no-group --modify-window=2 \
   --exclude='.venv/' --exclude='.git/' --exclude='__pycache__/' \
   --exclude='results/cache/' --exclude='*.pyc' --exclude='results/helpdesk.db*' \
   --exclude='windows-runtime/' --exclude='.cache-windows/' \
+  --exclude='web/node_modules/' --exclude='web/.vite/' --exclude='*.joblib.bak' \
   ./ "$OUT/"
 
 # --- the model --------------------------------------------------------------
@@ -118,11 +139,16 @@ check() { if [ "$2" = "$3" ]; then printf '    ok    %s\n' "$1";
           else printf '    FAIL  %s (got %s, expected %s)\n' "$1" "$2" "$3"; fail=1; fi; }
 
 check "wheels"        "$(ls "$OUT"/wheels/*.whl 2>/dev/null | wc -l)" "$(ls wheels/*.whl | wc -l)"
-check "serving bundles" "$(ls "$OUT"/results/deploy/*.joblib 2>/dev/null | wc -l)" "4"
+# Counted against this machine rather than against a literal: the number of
+# bundles changed when B4 was added, and a hard-coded 4 then reported a
+# correct drive as broken.
+check "serving bundles" "$(ls "$OUT"/results/deploy/*.joblib 2>/dev/null | wc -l)" "$(ls results/deploy/*.joblib | wc -l)"
 check "no symlinks"   "$(find "$OUT" -type l 2>/dev/null | wc -l)" "0"
+check "front-end build" "$(ls "$OUT"/web/dist/assets/* 2>/dev/null | wc -l)" "$(ls web/dist/assets/* | wc -l)"
+check "no node_modules" "$([ -d "$OUT/web/node_modules" ] && echo yes || echo no)" "no"
 
 for f in START.sh START-HERE.txt requirements.txt results/dashboard.html \
-         tools/seed_demo.py tools/make_shortcut.sh; do
+         web/dist/index.html tools/seed_demo.py tools/make_shortcut.sh; do
   [ -f "$OUT/$f" ] && printf '    ok    %s\n' "$f" \
                    || { printf '    FAIL  %s is missing\n' "$f"; fail=1; }
 done
